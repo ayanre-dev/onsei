@@ -1,0 +1,61 @@
+# Onsei
+
+Personal, sideloaded iOS player for long audio releases with chapters. It has native Browse, Library and Settings tabs for one site (japaneseasmr.com). Its rate-limited network layer makes it behave like one person listening.
+
+- `onsei.md`: product spec
+- `CLAUDE.md`: build contract, rules and decisions log (read its section 0 before changing anything network-related)
+
+## Develop (Windows is fine)
+
+```
+npm install
+npm run check          # typecheck + lint + 90 tests, no network
+npx expo start --dev-client
+```
+
+## Build to an iPhone
+
+The app uses native modules: track player, WebView, expo-image and slider. Expo Go can't run it, so you need a **development build**. Rebuild after any native dependency changes (M5 added three).
+
+1. Set your bundle ID in `app.json`: `ios.bundleIdentifier` is still the placeholder `com.yourname.onsei`.
+2. Pick one path:
+   - **Paid Apple Developer account (works from Windows):**
+     ```
+     npm i -g eas-cli && eas login
+     eas device:create                      # register the iPhone (open the link on the phone)
+     eas build -p ios --profile development
+     ```
+     Install from the link EAS gives you, then run `npx expo start --dev-client` and open the app.
+     Re-signing: development builds last as long as the provisioning profile (about a year). Rebuild when it expires or after native changes.
+   - **Free Apple ID (needs a Mac once per build):**
+     ```
+     npx expo prebuild -p ios
+     open ios/Onsei.xcworkspace             # set your team, run on the device
+     ```
+     Free-account apps expire after **7 days**. Re-sign weekly, either from Xcode on the Mac or from Windows by re-signing the `.ipa` with Sideloadly.
+
+## Device test checklist
+
+Turn on the dev network log: Settings → Network log (dev builds only). Every check below is read from it.
+
+### M1/M4: player
+- [ ] Paste a direct `.mp3` or `.m3u8` link in Library → it plays.
+- [ ] Locked for 5+ min, it keeps playing; lock-screen play/pause/±jump work.
+- [ ] A phone call pauses it, with no auto-resume after a permanent interruption; unplugging headphones keeps it paused.
+- [ ] Reopening an item resumes at the saved position.
+
+### M5.7: site (stop and review the log afterwards)
+- [ ] Open Browse. On first use expect "The site wants a quick browser check" → tap **Complete check**, do it yourself, and the list appears.
+- [ ] Scroll one category for 2 pages: each page is **one** `japaneseasmr.com` line, **≥ 3 s apart**, and nothing appears while idle.
+- [ ] Open an item → play. Expect one `v.weeab0o.xyz` GET (the playlist probe), then audio.
+- [ ] **Audio stops after a few seconds?** The player probably isn't sending `Referer` on the stream's segments. Report it rather than working around it.
+- [ ] Censor slider at 0 / 50 / 100 %: clear / blurred / letter tiles. At 100 % no images load at all. Long-press peeks.
+- [ ] Lock-screen artwork appears only at 0 %. It may still not appear, because the player fetches artwork without the `Referer`.
+
+### M6: hardening
+- [ ] Wi-Fi ↔ cellular switch mid-listen → exactly one re-probe, resumes at the saved position.
+- [ ] Airplane mode → pauses with Retry, zero requests while offline; on reconnect, a 1–3 s delay before anything.
+- [ ] Captive portal (or a URL that returns HTML) → "sign in to this Wi-Fi network first".
+- [ ] 10+ min in the background, locked; interruptions from a call, Siri and an alarm.
+- [ ] Mash play/retry 20× while a site is paused (breaker open) → zero requests in the log.
+- [ ] Kill and relaunch during an open breaker → still paused, with the right countdown.

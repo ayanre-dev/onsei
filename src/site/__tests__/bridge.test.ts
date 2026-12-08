@@ -259,3 +259,24 @@ describe('challenge detection and stripping', () => {
     expect(parseItem(stripPage(raw), ITEM)).toEqual(parseItem(raw, ITEM));
   });
 });
+
+describe('raw WebView messages', () => {
+  it('ignores anything that is not ours and routes our page messages', async () => {
+    const { bridge, navigations } = setup();
+    const p = bridge.webviewFetch(HOME);
+    await reach();
+    expect(navigations).toEqual([HOME]);
+    bridge.onMessage('not json');
+    bridge.onMessage(JSON.stringify({ type: 'ad-tracker', html: 'x' }));
+    bridge.onMessage(JSON.stringify({ onsei: 1, kind: 'page', url: HOME, title: 'Ok', html: PAGE }));
+    expect((await p).status).toBe(200);
+  });
+
+  it('a page load failure rejects the pending navigation', async () => {
+    const { bridge } = setup();
+    const p = bridge.webviewFetch(HOME);
+    await reach();
+    bridge.onLoadFailed('offline');
+    await expect(p).rejects.toThrow('offline');
+  });
+});

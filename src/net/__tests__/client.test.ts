@@ -1,5 +1,5 @@
 import { createNetClient, LoadSession, NetDeps } from '../client';
-import { memoryKV, KV } from '../persist';
+import { memoryKV, KV, prefixedKV } from '../persist';
 import { mergePolicy, effectiveBudget } from '../policy';
 import { DEFAULT_POLICY } from '../defaults';
 import { probe, probeFile } from '../probe';
@@ -393,5 +393,28 @@ describe('policy', () => {
     const strict = mergePolicy({ minIntervalMs: 5000, dailyBudget: 100 });
     expect(strict.minIntervalMs).toBe(5000);
     expect(strict.dailyBudget).toBe(100);
+  });
+});
+
+describe('two clients on one storage', () => {
+  it('prefixedKV keeps their breaker and budget state apart across restarts', async () => {
+    const shared = memoryKV();
+    const a = client([{ status: 200, body: 'ok' }], {}, shared);
+    const b = client([{ status: 200, body: 'ok' }], {}, prefixedKV(shared, 'site'));
+    await settle(a.net.get(A));
+    await settle(b.net.get(A));
+    await settle(b.net.get(A2));
+    for (let i = 0; i < 4; i++) b.net.backoff.on429('a.example', null);
+    await jest.advanceTimersByTimeAsync(10);
+    expect([...shared.data.keys()].some((k) => k.startsWith('onsei:site:net:'))).toBe(true);
+
+    const a2 = client([ok], {}, shared);
+    const b2 = client([ok], {}, prefixedKV(shared, 'site'));
+    await a2.net.ready;
+    await b2.net.ready;
+    expect(a2.net.budget.used('a.example')).toBe(1);
+    expect(b2.net.budget.used('a.example')).toBe(2);
+    expect(a2.net.backoff.openUntil('a.example')).toBeFalsy();
+    expect(b2.net.backoff.openUntil('a.example')).toBeTruthy();
   });
 });
