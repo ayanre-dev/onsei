@@ -16,7 +16,7 @@ These exist so the app never behaves like a crawler and never gets the user's IP
 6. **One audio stream app-wide. No prefetch, no background polling, no scheduled requests, no bulk download.**
 7. **One fixed, honest User-Agent per source.** No UA / IP / proxy rotation, no headless-browser tricks, no bot-check or paywall bypass. If a site blocks the app, the answer is "don't support that site", not a workaround.
 8. **Claude Code itself never makes live requests to a target site** while developing: no `curl`, no WebFetch, no scripts that hit it. Adapter parsers are written against fixtures the user saves by hand from their browser. Tests can never reach the network (step 2.9 makes unmocked `fetch` throw).
-9. **The site adapter is not chosen yet.** Do not pick one, do not write one, until the user names it at M5. Only `generic` (direct MP3 URL) exists before that.
+9. **The site is `japaneseasmr.com` (chosen 2026-12-08). It sits behind a Cloudflare bot check, which the user passes themselves in the in-app browser.** Never solve, skip or automate the check, never copy its clearance cookie (`cf_clearance`) into native requests or RNTP, never use a headless browser or a "cloudscraper"-style library. If a request from `src/net/` to the site gets a challenge page or 403, that is a stop, not something to work around.
 
 If a task seems to require breaking one of these, stop and ask the user instead.
 
@@ -26,7 +26,7 @@ If a task seems to require breaking one of these, stop and ask the user instead.
 
 - **Done in code, verified on Windows** (`npm run check` green, 45 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`).
 - **Not yet verified on a device:** everything in M1's and M4's "Done when" lists that needs an iPhone (background audio, lock screen, interruptions, RNTP 4.1.2 on the New Architecture with RN 0.88). Needs a dev build: see M1.6.
-- **Not started:** M5 (no site chosen), M6.
+- **Not started:** M5 (site chosen: japaneseasmr.com; waiting on the user's checks in 5.0), M6.
 - Bundle ID in `app.json` is still the placeholder `com.yourname.onsei`.
 
 ---
@@ -195,7 +195,7 @@ Errors are never cached, except 404/410 which mark the library item as gone.
 | AVPlayer audio stream (RNTP) | Only started by `loadItem.ts`, only after a successful probe, only if breaker closed. `TrackPlayer.reset()` before every `add`. One item in the queue, ever. |
 | Seeks (AVPlayer issues a Range request per seek) | All seek sources — scrubber, chapter tap, next/prev chapter, jump ±, lock-screen `RemoteSeek` — go through one `guardedSeek()` in `src/player/seek.ts`: ≤ 1 per second, trailing call wins. Scrubber seeks on release only. |
 | `PlaybackError` from RNTP | Never auto-reload in a loop. Only the Wi-Fi↔cellular handoff case: wait for NetInfo online + wake jitter, re-probe **once**, reload at saved position. Otherwise show the error. |
-| Sign-in WebView | Opened only by an explicit user tap, only for `needsWebLogin` adapters, never while that host's breaker is open, no injected automation scripts, closed as soon as the adapter's "signed in" cookie appears. |
+| Site browser (WebView, M5) | Opened only by a user tap, never while the site's breaker is open or its budget is used up; each opening counts 1 against the site's daily budget and is written to the network log. Top-frame navigation only to the site and Cloudflare's challenge; no pop-ups; no app-scheme links; media needs a user tap. The only injected script is read-only, runs when the user taps "Use this audio", and posts back the page HTML plus loaded media URLs. Closed right after capture. |
 | App foreground / network regained | Wait 1–3 s random before any pending retry. Nothing is fetched just because the app woke up. |
 
 ### 2.10 Dev network log
@@ -287,16 +287,31 @@ Goal: `src/net/` complete and fully unit-tested with a mocked `fetch` and fake t
 
 **Done when:** paste → play → resume works on device; network log for one fresh item shows ≤ 2 requests (probe + tag) spaced ≥ 2 s; reopening the same item shows 0 metadata requests (chapters cached) and 1 probe; every row of the spec's errors table has a banner; `npm run check` passes.
 
-### M5 — First site adapter (blocked until the user names the site)
+### M5 — japaneseasmr.com adapter (in-app browser capture)
 
-5.0 **Ask the user which site.** Before writing code, the user confirms: the site's terms allow personal streaming, they have the right to the content, and what `robots.txt` / published limits say (the user reads these; Claude does not fetch them). If the site needs sign-in, install `react-native-webview` and `@react-native-cookies/cookies` now and rebuild.
-5.1 Copy `_template/` → `src/adapters/<site>/`. The user saves 1–2 real pages into `__tests__/fixtures/` from their browser.
-5.2 Write `parse.ts` until `parse.test.ts` passes. **Zero live requests during parser development.** Layout mismatch → throw `ParseError`.
-5.3 `policy.ts`: defaults, or stricter if the site states limits. If unsure, use `minIntervalMs: 5000`, `dailyBudget: 100`.
-5.4 `index.ts`: `resolve()` = 1 page request (+ optionally 1 JSON) through `ctx.net`, with the session. `cookieHosts` set explicitly.
-5.5 Register above `generic`. First live test on device: open **one** item, read the network log, confirm counts/spacing, then stop and review with the user before more.
+The site is behind Cloudflare, so the app never fetches its pages from `src/net/`. The **user** opens the page in an in-app browser (a real WKWebView), passes the Cloudflare check by hand, and taps "Use this audio". A read-only script returns what the page already loaded; parsing happens in TypeScript. Only the audio file (probe + ID3 tag) goes through `src/net/`.
 
-**Done when:** one item plays from the site; network log shows ≤ 4 first attempts per load, ≥ min interval between them; a forced 403 offers sign-in exactly once; a forced parse failure shows "adapter needs an update" with no retry.
+5.0 **Blocking checks — the user does these in their own browser and reports back (Claude does not visit the site):**
+   a. Terms / `robots.txt`: does the site allow personal listening this way? Any stated limits?
+   b. DevTools → Network → filter "media" → press play. Copy the audio URL. Note its host.
+   c. Paste that URL into a **private window**. Does it play without a Cloudflare check?
+      - **Yes** → continue with this milestone as written.
+      - **No** (audio is behind the check too) → stop. The compliant option is playing inside the site's own player in the WebView (no lock-screen chapters). Ask the user before building that instead.
+   d. Are chapters shown on the page with timestamps? Save the page (File → Save Page As, "HTML only") for 2 different items into `src/adapters/japaneseasmr/__tests__/fixtures/`, plus the audio URL from (b) for each in a `urls.txt`.
+5.1 `npx expo install react-native-webview`, rebuild the dev client. (`@react-native-cookies/cookies` is **not** installed: no cookie copying.)
+5.2 `src/adapters/japaneseasmr/parse.ts`: `parsePage(html: string, mediaUrls: string[], pageUrl: string) → { title, mediaUrl, chapters? }`. Pure function, tested against the fixtures. Pick the audio URL from the `<audio>`/`<source>` element or the captured media URLs (prefer `.mp3`, same order as page). Chapters from the page if listed; else leave empty so the ID3 path runs. Anything unexpected → `ParseError` ("This site changed; adapter needs an update"), no retry.
+5.3 `policy.ts`: `minIntervalMs: 5000`, `dailyBudget: 100` (D14), unless 5.0a says stricter.
+5.4 `index.ts`: `matches` = host `japaneseasmr.com` or `www.japaneseasmr.com`; `captureInBrowser: true` (new optional `SiteAdapter` field, replaces `resolve()` for this site; `resolve()` throws `ParseError("Open this item in the site browser")`); `headers()` = `{ Referer: 'https://japaneseasmr.com/' }`; `allowedHosts` for navigation = the two site hosts + `challenges.cloudflare.com`.
+5.5 `app/browse.tsx` (site browser screen):
+   - `react-native-webview` with `javaScriptCanOpenWindowsAutomatically={false}`, no `onOpenWindow` (pop-ups do nothing), `mediaPlaybackRequiresUserAction`, `allowsInlineMediaPlayback`.
+   - `onShouldStartLoadWithRequest`: allow subframes; for top-frame requests allow only `https:` URLs whose host is in `allowedHosts`; refuse everything else silently (ad redirects, `itms-apps:`, other schemes). Never hand a URL to Safari.
+   - Header button "Use this audio" → `injectJavaScript` of the read-only capture script: posts `{ html: document.documentElement.outerHTML, media: [audio/source srcs, performance.getEntriesByType('resource') names ending in audio extensions], url: location.href }`. No clicks, no form input, nothing touches the challenge.
+   - On message: `parsePage` → `addItem` with `mediaUrl` + chapters → close browser → open player. The normal load path then probes the audio through `src/net/` (1–2 requests).
+   - Breaker open / budget used up for the site → the Library's "Open site" button is disabled with the reason shown.
+5.6 Library: an "Open site" button (only when an adapter with `captureInBrowser` exists). Replaying a captured item uses the stored `mediaUrl`; if the probe gets 403/404/410, show "Link expired — open the page in the site browser again" (one button, no automatic reload).
+5.7 First live test on device: capture **one** item, play it, read the network log, then stop and review with the user before more.
+
+**Done when:** one item captured and playing with lock-screen chapters; network log shows the browser opening (1) + probe + optional tag, spaced ≥ 5 s for the audio host; a pop-up and an off-site redirect are both refused; a fixture with the layout changed throws `ParseError`; `npm run check` passes.
 
 ### M6 — Hardening (real device)
 
@@ -341,4 +356,9 @@ Decisions made to fill gaps or resolve conflicts in `onsei.md`. Change only with
 | D21 | Theme: black and grey only (`src/theme.ts`) | User request. |
 | D22 | ID3 fixtures generated with Python `mutagen` (`scripts/make_fixtures.py`), not ffmpeg | ffmpeg isn't installed; mutagen is an independent ID3 writer, so the parser isn't tested against itself. |
 | D23 | ESLint installed with `--legacy-peer-deps` | Unrelated `react-dom` peer conflict in Expo SDK 58; dev-only. |
+| D25 | Site: `japaneseasmr.com`. Pages are opened by the user in a WKWebView; the app never fetches them from `src/net/` | The site is behind a Cloudflare bot check. A real browser with a person in it is the only non-evasive way through. |
+| D26 | No cookie copying from the WebView (no `@react-native-cookies/cookies`) | Reusing `cf_clearance` from native code would be bypassing the bot check. |
+| D27 | Capture script is read-only and user-triggered; parsing is a pure TS function over the page HTML | Keeps the WebView a browser, not an automation tool, and lets `parse.ts` be tested against saved pages. |
+| D28 | Pop-ups and off-site redirects refused in the WebView; no ad blocking | Ads are only visible for the few seconds the browser is open. Ad blocking breaks sites and may break their terms. |
+| D29 | If the audio file itself is behind the Cloudflare check, don't work around it: fall back to the site's own player in the WebView (user decides) | Same rule as D26. |
 | D24 | M1 test MP3 not bundled; first audio is a direct link pasted in the app (through the net layer) | The net layer already exists, so the "no request before limits" goal is met without a bundled file. |
