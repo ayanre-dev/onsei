@@ -1,9 +1,10 @@
-import { Link, Stack, router } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { addItem, library, removeItem } from '../src/store/library';
-import { useStore } from '../src/store/createStore';
-import { c, pad, radius } from '../src/theme';
+import { Thumb } from '../../src/components/Thumb';
+import { addItem, library, removeItem } from '../../src/store/library';
+import { useStore } from '../../src/store/createStore';
+import { c, pad, radius } from '../../src/theme';
 
 export default function Library() {
   const items = useStore(library, (s) => s.items);
@@ -13,7 +14,7 @@ export default function Library() {
   const add = () => {
     const u = url.trim();
     if (!/^https?:\/\/\S+$/i.test(u)) {
-      Alert.alert('Not a link', 'Paste an http(s) link to an MP3.');
+      Alert.alert('Not a link', 'Paste an http(s) link to an MP3 or .m3u8 stream.');
       return;
     }
     const item = addItem(u);
@@ -23,23 +24,12 @@ export default function Library() {
 
   return (
     <View style={s.screen}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Link href="/settings" asChild>
-              <Pressable hitSlop={10}>
-                <Text style={s.link}>Settings</Text>
-              </Pressable>
-            </Link>
-          ),
-        }}
-      />
       <View style={s.inputRow}>
         <TextInput
           style={s.input}
           value={url}
           onChangeText={setUrl}
-          placeholder="Paste an MP3 link"
+          placeholder="Paste an audio link (.mp3 / .m3u8)"
           placeholderTextColor={c.faint}
           autoCapitalize="none"
           autoCorrect={false}
@@ -68,6 +58,10 @@ export default function Library() {
               ])
             }
           >
+            {item.thumb ? (
+              <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => router.push(`/player/${item.id}`)} />
+            ) : null}
+            <View style={{ flex: 1 }}>
             <Text style={[s.title, item.gone && { color: c.faint }]} numberOfLines={2}>
               {item.title}
             </Text>
@@ -82,6 +76,7 @@ export default function Library() {
                     .filter(Boolean)
                     .join(' · ')}
             </Text>
+            </View>
           </Pressable>
         )}
       />
@@ -91,7 +86,6 @@ export default function Library() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
-  link: { color: c.muted, fontSize: 15 },
   inputRow: { flexDirection: 'row', gap: 8, padding: pad },
   input: {
     flex: 1,
@@ -113,11 +107,15 @@ const s = StyleSheet.create({
   addText: { color: c.text, fontWeight: '600' },
   empty: { color: c.faint, textAlign: 'center', marginTop: 48 },
   row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     paddingHorizontal: pad,
     paddingVertical: 14,
     borderBottomColor: c.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  thumb: { width: 56, height: 56, borderRadius: 6 },
   title: { color: c.text, fontSize: 16 },
   meta: { color: c.muted, fontSize: 12, marginTop: 4 },
 });

@@ -6,26 +6,32 @@ import { AppState } from 'react-native';
 import { settings } from '../store/settings';
 import { createNetClient } from './client';
 
+export async function connectivity() {
+  const s = await NetInfo.fetch();
+  return {
+    online: s.isConnected !== false && s.isInternetReachable !== false,
+    cellular: s.type === 'cellular',
+  };
+}
+
+/** Wake jitter for any client: never fire a burst when the app returns or the network comes back. */
+export function wireWake(client: { noteWake(): void }): void {
+  AppState.addEventListener('change', (s) => {
+    if (s === 'active') client.noteWake();
+  });
+  let wasOnline = true;
+  NetInfo.addEventListener((s) => {
+    const online = s.isConnected !== false;
+    if (online && !wasOnline) client.noteWake();
+    wasOnline = online;
+  });
+}
+
 export const net = createNetClient({
   kv: AsyncStorage,
-  connectivity: async () => {
-    const s = await NetInfo.fetch();
-    return {
-      online: s.isConnected !== false && s.isInternetReachable !== false,
-      cellular: s.type === 'cellular',
-    };
-  },
+  connectivity,
   allowCellular: () => settings.get().allowCellular,
   userBudget: () => settings.get().dailyBudget,
 });
 
-// Jitter on wake: never fire a burst when the app returns or the network comes back.
-AppState.addEventListener('change', (s) => {
-  if (s === 'active') net.noteWake();
-});
-let wasOnline = true;
-NetInfo.addEventListener((s) => {
-  const online = s.isConnected !== false;
-  if (online && !wasOnline) net.noteWake();
-  wasOnline = online;
-});
+wireWake(net);

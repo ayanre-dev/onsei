@@ -22,11 +22,12 @@ If a task seems to require breaking one of these, stop and ask the user instead.
 
 ---
 
-## Status (2026-12-08)
+## Status (2026-12-09)
 
-- **Done in code, verified on Windows** (`npm run check` green, 51 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`).
+- **Done in code, verified on Windows** (`npm run check` green, 87 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`), and M5 in code: parsers, HLS playback (D33), WebView bridge + `siteNet` + Cloudflare-check overlay (`src/site/`), tabs (Browse / Library / Settings), item screen, thumbnail censor.
 - **Not yet verified on a device:** everything in M1's and M4's "Done when" lists that needs an iPhone (background audio, lock screen, interruptions, RNTP 4.1.2 on the New Architecture with RN 0.88). Needs a dev build: see M1.6.
-- **Partially implemented:** M5 JapaneseASMR fixture-backed parsers, policy, adapter registration, and HLS playback path (D33: `.m3u8` playlist probe, no ID3, `TrackType.HLS`). Still needs the WebView transport/challenge flow, native catalog screens, the terms/robots check, and device verification. M6 is not started.
+- **Left for M5:** 5.0a terms/robots check (user, in their browser), a new dev build (5.1 added native modules: `react-native-webview`, `expo-image`, slider), and the 5.7 live device test. M6 is device-only and not started.
+- **Device questions to answer in 5.7:** does AVPlayer send the `Referer` on every HLS segment; does the hidden 1×1 WebView keep working in the background of the app; does lock-screen artwork load (RNTP fetches it without the Referer).
 - Bundle ID in `app.json` is still the placeholder `com.yourname.onsei`.
 
 ---
@@ -304,6 +305,7 @@ How requests flow:
    b. Audio: DevTools → Network → "media" → press play → copy the URL → open it in a **private window**. Does it play without a Cloudflare check?
       **Result (2026-12-09):** media is HLS (`https://v.weeab0o.xyz/<RJ code>.m3u8`), a different host from the site. It plays on the site in a private window; opened directly it fails because the host requires the site's `Referer`. No Cloudflare check reported on the media host. The adapter's `Referer: https://japaneseasmr.com/` is passed to the probe and to RNTP (§2.6). Still to verify on device: AVPlayer sends that header on every segment request.
    c. Thumbnail: right-click a thumbnail → open the image in a new tab → copy that URL → open it in a private window. Does it load without a check?
+      **Result (2026-12-09):** no Cloudflare check, but the image host also requires the site's `Referer`. `Thumb.tsx` passes it through `expo-image` source headers.
    d. Save as "HTML only" into `src/adapters/japaneseasmr/__tests__/fixtures/`: `home.html`, `category-p1.html`, `search.html`, and `item-1.html`. The parser should extract the audio URL from `item-1.html`; add it to `urls.txt` only if the HTML-only save omits it. This reduced set does not validate page-2 pagination or alternate item layouts.
    - If (b) fails, stop: the audio can't play natively without bypassing the check. Ask the user (option: play inside the WebView, losing lock-screen chapters).
    - If (c) fails, thumbnails go through `webviewFetch` as data URLs, only for rows on screen (slower; ask first).
@@ -381,3 +383,9 @@ Decisions made to fill gaps or resolve conflicts in `onsei.md`. Change only with
 | D29 | If the audio file itself is behind the Cloudflare check, don't work around it: fall back to the site's own player in the WebView (user decides) | Same rule as D26. |
 | D24 | M1 test MP3 not bundled; first audio is a direct link pasted in the app (through the net layer) | The net layer already exists, so the "no request before limits" goal is met without a bundled file. |
 | D33 | HLS (`.m3u8`) is a second media kind. Probe = one GET of the playlist (no Range, HTML or non-`#EXTM3U` → `NotAudioError`, variants/segments never fetched); no ID3 step, chapters only from the adapter; queued with `TrackType.HLS`. The MP3 path stays for direct links. | The chosen site serves HLS, not single MP3s. Segment requests come from AVPlayer (like MP3 Range reads) and are bounded by `guardedSeek`. |
+| D34 | Page cache: listings and items both use the 6 h default (adapters can't set a TTL below the default, D10; supersedes the 30 min in D30); pull-to-refresh bypasses it. Cached pages are stripped of `<script>`, `<style>`, `<svg>` and comments (~3× smaller; parsers proven identical on the fixtures) and the cache is capped at 4 M characters total (LRU). | 30 min for listings would loosen a default. Unstripped pages (300–400 KB) × 200 entries would be ~80 MB rewritten to AsyncStorage on every page. |
+| D35 | Pages are requested by the WebView with its own (WKWebView/Safari) User-Agent; the media and thumbnail hosts get the app's `Onsei/…` UA from native code. No custom UA is injected into the WebView. | Both are honest and fixed. Changing the browser's UA to the app's would be the kind of fingerprint fiddling rule 7 forbids. |
+| D36 | A challenge always needs a tap ("Complete check" in the banner). If the WebView already shows the check, opening it costs no request; otherwise it is one navigation through `siteNet.external()` (breaker, budget, limiter, log). After the person gets through, the action is retried once, and that retry reuses the page the WebView ended on (no extra request). | No automatic retry or navigation behind a challenge, ever; and no wasted request after a solve. |
+| D37 | The "Stream on cellular" switch applies to audio only; site pages load on cellular. | Pages are small and each is a user action; the switch's name says streaming. |
+| D38 | `src/site/bridge.ts` contains a `fetch(` call **inside a JavaScript string** injected into the WebView page. It is the one allowed exception to "only `client.ts` calls fetch": it runs in the browser, and it is only ever invoked as the `fetch` of `siteNet`, behind the full §2.2 pipeline. | The M2 grep check will show this line; it is not a native request. |
+| D39 | Two NetClients (`net` for native requests, `siteNet` for WebView pages) persist under separate keys (`onsei:net:*` and `onsei:site:net:*`, via `prefixedKV`). Settings shows both logs merged and resets both breakers. | Sharing keys would let one client's write-through overwrite the other's breaker/budget state. |

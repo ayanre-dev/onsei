@@ -14,13 +14,14 @@ export type ErrorKind =
   | 'http'
   | 'parse'
   | 'catalog'
+  | 'challenge'
   | 'aborted';
 
 export class AppError extends Error {
   constructor(
     public readonly kind: ErrorKind,
     message: string,
-    public readonly info: { host?: string; until?: number; status?: number } = {},
+    public readonly info: { host?: string; until?: number; status?: number; url?: string } = {},
   ) {
     super(message);
     this.name = `AppError(${kind})`;
@@ -51,6 +52,9 @@ export const httpError = (host: string, status: number) =>
 export const parseError = (msg: string) => new AppError('parse', msg);
 export const catalogRequiresWebView = () =>
   new AppError('catalog', 'Open this item from Browse to resolve it in the in-app browser.');
+/** Cloudflare bot check. Never retried or solved in code: the user completes it in the WebView. */
+export const challenge = (host: string, url: string) =>
+  new AppError('challenge', 'The site wants a quick browser check.', { host, url });
 export const aborted = () => new AppError('aborted', 'Cancelled.');
 
 export const isAppError = (e: unknown): e is AppError => e instanceof AppError;

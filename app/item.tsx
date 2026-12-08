@@ -1,0 +1,174 @@
+// One catalog item: thumbnail, title, chapters, Play and Add to Library.
+// Opening it is one page request (cached 6 h). Play adds no request of its own: the player
+// then makes the single playlist probe.
+
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ErrorBanner } from '../src/components/ErrorBanner';
+import { Thumb } from '../src/components/Thumb';
+import { AppError, isAppError } from '../src/errors';
+import { type CatalogItem, completeCheckThenRetry, loadItemPage, saveCatalogItem } from '../src/store/catalog';
+import { useStore } from '../src/store/createStore';
+import { library } from '../src/store/library';
+import { c, pad, radius } from '../src/theme';
+
+const fmt = (sec: number) => {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+
+export default function ItemScreen() {
+  const { url } = useLocalSearchParams<{ url: string }>();
+  const saved = useStore(library, (s) => s.items.find((i) => i.url === url));
+  const [item, setItem] = useState<CatalogItem | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<AppError | null>(null);
+  const ctrl = useRef<AbortController | null>(null);
+
+  const load = useCallback(
+    async (refresh = false) => {
+      if (!url) return;
+      ctrl.current?.abort();
+      const c2 = new AbortController();
+      ctrl.current = c2;
+      setLoading(true);
+      setError(null);
+      try {
+        const it = await loadItemPage(url, { refresh, signal: c2.signal });
+        if (!c2.signal.aborted) setItem(it);
+      } catch (e) {
+        if (c2.signal.aborted || (isAppError(e) && e.kind === 'aborted')) return;
+        setError(isAppError(e) ? e : new AppError('network', String(e)));
+      } finally {
+        if (ctrl.current === c2) {
+          ctrl.current = null;
+          setLoading(false);
+        }
+      }
+    },
+    [url],
+  );
+
+  useEffect(() => {
+    // Fetching on open is the point of this effect; load() sets loading state as it starts.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+    return () => ctrl.current?.abort();
+  }, [load]);
+
+  const title = item?.title ?? saved?.title ?? '';
+  const thumb = item?.thumb ?? saved?.thumb;
+  const chapters = item?.chapters ?? saved?.chapters ?? [];
+
+  const play = () => {
+    if (!item || !url) return;
+    const lib = saveCatalogItem(url, item);
+    router.push(`/player/${lib.id}`);
+  };
+  const add = () => {
+    if (item && url) saveCatalogItem(url, item);
+  };
+  const check = () => {
+    if (!error) return;
+    completeCheckThenRetry(error, () => load()).catch((e) => {
+      if (isAppError(e) && e.kind !== 'aborted') setError(e);
+    });
+  };
+
+  return (
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: 48 }}>
+      <Stack.Screen options={{ title: '' }} />
+      <Thumb uri={thumb} title={title || '?'} style={s.thumb} />
+
+      {title ? (
+        <Text style={s.title} selectable>
+          {title}
+        </Text>
+      ) : (
+        <View style={[s.bar, { width: '70%', marginTop: 16 }]} />
+      )}
+
+      {error && (
+        <View style={{ marginTop: 12 }}>
+          <ErrorBanner error={error} onRetry={() => load()} onCheck={check} />
+        </View>
+      )}
+
+      <View style={s.actions}>
+        <Pressable style={[s.play, !item && s.disabled]} onPress={play} disabled={!item}>
+          {loading && !item ? (
+            <ActivityIndicator color={c.bg} />
+          ) : (
+            <Text style={s.playText}>▶  Play</Text>
+          )}
+        </Pressable>
+        <Pressable style={[s.secondary, (!item || saved) && s.disabled]} onPress={add} disabled={!item || !!saved}>
+          <Text style={s.secondaryText}>{saved ? 'In Library' : 'Add to Library'}</Text>
+        </Pressable>
+      </View>
+
+      <Text style={s.section}>Chapters</Text>
+      {chapters.length > 1 ? (
+        chapters.map((ch, i) => (
+          <View key={`${ch.start}-${i}`} style={s.chapter}>
+            <Text style={s.chTime}>{fmt(ch.start)}</Text>
+            <Text style={s.chTitle} numberOfLines={2}>
+              {ch.title}
+            </Text>
+          </View>
+        ))
+      ) : (
+        <Text style={s.hint}>{item ? 'No chapters on the page. Plays as one track.' : ' '}</Text>
+      )}
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.bg },
+  thumb: { width: '100%', aspectRatio: 1, borderRadius: radius },
+  title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 16, lineHeight: 26 },
+  bar: { height: 14, borderRadius: 4, backgroundColor: c.surface },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  play: {
+    flex: 1,
+    height: 48,
+    borderRadius: radius,
+    backgroundColor: c.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playText: { color: c.bg, fontSize: 16, fontWeight: '600' },
+  secondary: {
+    flex: 1,
+    height: 48,
+    borderRadius: radius,
+    backgroundColor: c.raised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: { color: c.text, fontSize: 15 },
+  disabled: { opacity: 0.4 },
+  section: {
+    color: c.muted,
+    fontSize: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginTop: 28,
+    marginBottom: 6,
+  },
+  chapter: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomColor: c.border,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  chTime: { color: c.muted, fontVariant: ['tabular-nums'], width: 64 },
+  chTitle: { color: c.text, flex: 1 },
+  hint: { color: c.faint, fontSize: 13 },
+});

@@ -7,6 +7,7 @@ import {
   aborted,
   budgetExceeded,
   cellularDisabled,
+  challenge,
   circuitOpen,
   forbidden,
   gone,
@@ -240,6 +241,10 @@ export function createNetClient(deps: NetDeps) {
       log.add({ at: started, host, method: 'GET', path, range: rangeStr, status, ms: Date.now() - started, attempt, session: session?.id });
       const header = (n: string) => res.headers.get(n);
 
+      // Cloudflare challenge (rule 9): a stop, never a retry, and not a sign of overload,
+      // so no backoff counters move. The user may complete it in the in-app browser.
+      if ((header('cf-mitigated') ?? '').toLowerCase() === 'challenge') throw challenge(host, url);
+
       if (status === 200 || status === 206) {
         backoff.onSuccess(host);
         if (opts.cache && body.text != null) {
@@ -298,9 +303,49 @@ export function createNetClient(deps: NetDeps) {
     };
   }
 
+  /**
+   * A request this client cannot send itself but must still govern: the in-app browser's
+   * top-frame navigation when the user opens a Cloudflare check. Same connectivity, breaker,
+   * budget, limiter and log as get(). `run` performs the navigation and resolves once it has
+   * finished loading (or failed); it is never called if any guard rejects.
+   */
+  async function external(url: string, opts: { policy?: Partial<Policy>; signal?: AbortSignal }, run: () => Promise<void>): Promise<void> {
+    await ready;
+    const host = hostOf(url);
+    const policy = mergePolicy(opts.policy);
+    const signal = linkedController(opts.signal).signal;
+    const path = new URL(url).pathname;
+    const conn = await deps.connectivity();
+    if (!conn.online) throw offline();
+    if (conn.cellular && !deps.allowCellular()) throw cellularDisabled();
+    const open = backoff.openUntil(host);
+    if (open) {
+      log.add({ at: Date.now(), host, method: 'NAV', path, status: 'blocked', ms: 0, attempt: 1 });
+      throw circuitOpen(host, open);
+    }
+    const limit = effectiveBudget(policy, deps.userBudget());
+    if (budget.used(host) >= limit) throw budgetExceeded(host, nextLocalMidnight());
+    if (wakeUntil > Date.now()) await sleep(wakeUntil - Date.now(), signal);
+    const started = Date.now();
+    await limiter.run(host, policy.minIntervalMs, policy.jitterMs, signal, async () => {
+      const reopen = backoff.openUntil(host);
+      if (reopen) throw circuitOpen(host, reopen);
+      budget.increment(host);
+      try {
+        await run();
+        log.add({ at: started, host, method: 'NAV', path, status: 'nav', ms: Date.now() - started, attempt: 1 });
+      } catch (e) {
+        log.add({ at: started, host, method: 'NAV', path, status: 'error', ms: Date.now() - started, attempt: 1 });
+        throw e;
+      }
+    });
+    emit({ type: 'changed' });
+  }
+
   return {
     ready,
     get,
+    external,
     log,
     backoff,
     budget,

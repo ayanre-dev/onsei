@@ -352,6 +352,40 @@ describe('probe (HLS)', () => {
   });
 });
 
+describe('Cloudflare challenge (rule 9)', () => {
+  it('403 with cf-mitigated: challenge → challenge error after exactly 1 request', async () => {
+    const { net, fn } = client([{ status: 403, headers: { 'cf-mitigated': 'challenge' } }]);
+    const r = await settle(net.get(A));
+    expect(r.error.kind).toBe('challenge');
+    expect(r.error.info.url).toBe(A);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('503 challenge is not retried and does not move the breaker', async () => {
+    const { net, fn } = client([{ status: 503, headers: { 'cf-mitigated': 'challenge' } }]);
+    expect((await settle(net.get(A))).error.kind).toBe('challenge');
+    expect((await settle(net.get(A))).error.kind).toBe('challenge');
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(net.backoff.openUntil('a.example')).toBeFalsy();
+  });
+});
+
+describe('page cache size cap', () => {
+  it('evicts least-recently-used pages once total text passes the cap', async () => {
+    const big = 'x'.repeat(1_500_000);
+    const urls = ['https://a.example/1', 'https://a.example/2', 'https://a.example/3', 'https://a.example/4'];
+    const { net, fn } = client([{ status: 200, body: big }]);
+    for (const u of urls) await settle(net.get(u, { cache: true }));
+    expect(fn).toHaveBeenCalledTimes(4);
+    // 4 × 1.5 M chars > 4 M cap: the oldest two are gone, the newest two are still cached.
+    await settle(net.get(urls[3], { cache: true }));
+    await settle(net.get(urls[2], { cache: true }));
+    expect(fn).toHaveBeenCalledTimes(4);
+    await settle(net.get(urls[0], { cache: true }));
+    expect(fn).toHaveBeenCalledTimes(5);
+  });
+});
+
 describe('policy', () => {
   it('adapters can only tighten the defaults', () => {
     const loose = mergePolicy({ minIntervalMs: 10, jitterMs: 0, dailyBudget: 10_000, pageCacheTtlMs: 1 });

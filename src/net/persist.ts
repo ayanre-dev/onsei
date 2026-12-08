@@ -44,3 +44,15 @@ export function memoryKV(): KV & { data: Map<string, string> } {
     },
   };
 }
+
+/**
+ * Same storage, separate keys: `onsei:net:breaker` → `onsei:<name>:net:breaker`.
+ * Lets a second NetClient keep its own persisted state without overwriting the first one's.
+ */
+export function prefixedKV(kv: KV, name: string): KV {
+  const map = (k: string) => k.replace(/^onsei:/, `onsei:${name}:`);
+  return {
+    getItem: (k) => kv.getItem(map(k)),
+    setItem: (k, v) => kv.setItem(map(k), v),
+  };
+}

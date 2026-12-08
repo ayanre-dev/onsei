@@ -1,22 +1,43 @@
+import Slider from '@react-native-community/slider';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { net } from '../src/net';
-import { DEFAULT_POLICY, MIN_USER_BUDGET } from '../src/net/defaults';
-import type { LogEntry } from '../src/net/log';
-import { useStore } from '../src/store/createStore';
-import { settings } from '../src/store/settings';
-import { c, pad, radius } from '../src/theme';
+import { net } from '../../src/net';
+import { DEFAULT_POLICY, MIN_USER_BUDGET } from '../../src/net/defaults';
+import type { LogEntry } from '../../src/net/log';
+import { siteNet } from '../../src/site';
+import { useStore } from '../../src/store/createStore';
+import { settings } from '../../src/store/settings';
+import { c, pad, radius } from '../../src/theme';
 
 export default function Settings() {
   const allowCellular = useStore(settings, (s) => s.allowCellular);
   const budget = useStore(settings, (s) => s.dailyBudget);
-  const [log, setLog] = useState<LogEntry[]>(net.log.all());
+  const censor = useStore(settings, (s) => s.thumbCensor);
+  // Value shown while the slider is being dragged; the setting is saved on release.
+  const [dragging, setDragging] = useState<number | null>(null);
+  const draft = dragging ?? censor;
+  const allLogs = () => [...net.log.all(), ...siteNet.log.all()].sort((a, b) => b.at - a.at);
+  const [log, setLog] = useState<LogEntry[]>(allLogs);
   const [, tick] = useState(0);
 
-  useEffect(() => net.log.subscribe(() => setLog(net.log.all())), []);
-  useEffect(() => net.subscribe(() => tick((n) => n + 1)), []);
+  useEffect(() => {
+    const a = net.log.subscribe(() => setLog(allLogs()));
+    const b = siteNet.log.subscribe(() => setLog(allLogs()));
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+  useEffect(() => {
+    const a = net.subscribe(() => tick((n) => n + 1));
+    const b = siteNet.subscribe(() => tick((n) => n + 1));
+    return () => {
+      a();
+      b();
+    };
+  }, []);
 
-  const blocked = net.backoff.openHosts();
+  const blocked = [...net.backoff.openHosts(), ...siteNet.backoff.openHosts()];
   const setBudget = (n: number) =>
     settings.set({ dailyBudget: Math.max(MIN_USER_BUDGET, Math.min(DEFAULT_POLICY.dailyBudget, n)) });
 
@@ -26,7 +47,10 @@ export default function Settings() {
       'Only do this if you are sure the server is fine again. Retrying a server that is limiting you can get you banned.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Reset', style: 'destructive', onPress: () => net.resetBreakers() },
+        { text: 'Reset', style: 'destructive', onPress: () => {
+            net.resetBreakers();
+            siteNet.resetBreakers();
+          } },
       ],
     );
 
@@ -60,6 +84,34 @@ export default function Settings() {
       </View>
 
       <View style={s.card}>
+        <View style={{ padding: 14 }}>
+          <View style={[s.row, { padding: 0 }]}>
+            <Text style={s.label}>Thumbnail censor</Text>
+            <Text style={s.value}>{draft}%</Text>
+          </View>
+          <Text style={s.hint}>
+            {draft === 0 ? 'Clear' : draft >= 100 ? 'Hidden: images are not downloaded' : 'Blurred'} · long-press a
+            thumbnail to peek
+          </Text>
+          <Slider
+            style={{ marginTop: 8 }}
+            minimumValue={0}
+            maximumValue={100}
+            step={1}
+            value={censor}
+            onValueChange={(v: number) => setDragging(Math.round(v))}
+            onSlidingComplete={(v: number) => {
+              settings.set({ thumbCensor: Math.round(v) });
+              setDragging(null);
+            }}
+            minimumTrackTintColor={c.muted}
+            maximumTrackTintColor={c.border}
+            thumbTintColor={c.text}
+          />
+        </View>
+      </View>
+
+      <View style={s.card}>
         <Text style={[s.label, { padding: 14 }]}>Paused sites</Text>
         {blocked.length === 0 ? (
           <Text style={[s.hint, { paddingHorizontal: 14, paddingBottom: 14 }]}>None</Text>
@@ -84,6 +136,7 @@ export default function Settings() {
           {log.slice(0, 50).map((e, i) => (
             <Text key={i} style={s.log} numberOfLines={1}>
               {new Date(e.at).toLocaleTimeString()} {String(e.status).padEnd(4)} {e.host}
+              {e.method !== 'GET' ? ` ${e.method}` : ''} {e.path}
               {e.range ? ` [${e.range}]` : ''} {e.ms}ms #{e.attempt}
             </Text>
           ))}

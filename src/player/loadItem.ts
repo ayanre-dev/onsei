@@ -14,6 +14,7 @@ import { buildHeaders } from '../net/headers';
 import { net } from '../net';
 import { probe } from '../net/probe';
 import { getItem, library, updateItem } from '../store/library';
+import { settings } from '../store/settings';
 import type { Chapter } from '../types';
 import { player } from './state';
 
@@ -111,6 +112,8 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
       title: resolved.title || item.title,
       artist: 'Onsei',
       ...(result.kind === 'hls' ? { type: TrackType.HLS } : {}),
+      // Lock-screen artwork only when thumbnails are fully uncensored (D31).
+      ...(settings.get().thumbCensor === 0 && item.thumb ? { artwork: item.thumb } : {}),
     });
     const resumeAt = library.get().positions[id] ?? 0;
     if (resumeAt > 5) await TrackPlayer.seekTo(resumeAt);

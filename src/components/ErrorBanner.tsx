@@ -36,6 +36,8 @@ export function messageFor(e: AppError): string {
       return 'This site changed; the adapter needs an update.';
     case 'catalog':
       return 'Open this item from Browse to resolve it in the in-app browser.';
+    case 'challenge':
+      return 'The site wants a quick browser check. Complete it yourself to continue.';
     case 'http':
       return `Request failed (${e.info.status}).`;
     default:
@@ -43,11 +45,13 @@ export function messageFor(e: AppError): string {
   }
 }
 
-export function ErrorBanner({ error, waitingUntil, onRetry, onCancel }: {
+export function ErrorBanner({ error, waitingUntil, onRetry, onCancel, onCheck }: {
   error: AppError | null;
   waitingUntil?: number | null;
   onRetry?: () => void;
   onCancel?: () => void;
+  /** Open the in-app browser for a Cloudflare check (person-driven, never automatic). */
+  onCheck?: () => void;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const live = waitingUntil || (error?.kind === 'circuit' ? error.info.until : null);
@@ -71,10 +75,15 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel }: {
   }
   if (!error) return null;
   // No Retry button while blocked: retrying is exactly what a ban looks like.
-  const canRetry = onRetry && !['circuit', 'budget', 'gone', 'parse', 'catalog', 'itemLimit'].includes(error.kind);
+  const canRetry = onRetry && !['circuit', 'budget', 'gone', 'parse', 'catalog', 'itemLimit', 'challenge'].includes(error.kind);
   return (
     <View style={s.box}>
       <Text style={s.text}>{messageFor(error)}</Text>
+      {error.kind === 'challenge' && onCheck && (
+        <Pressable onPress={onCheck} hitSlop={8}>
+          <Text style={s.action}>Complete check</Text>
+        </Pressable>
+      )}
       {canRetry && (
         <Pressable onPress={onRetry} hitSlop={8}>
           <Text style={s.action}>Retry</Text>

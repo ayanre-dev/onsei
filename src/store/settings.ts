@@ -6,4 +6,6 @@ export const settings = createStore('onsei:settings', {
   allowCellular: false,
   /** Can be lowered (min 20), never raised above 200. */
   dailyBudget: DEFAULT_POLICY.dailyBudget,
+  /** Thumbnail censor, 0–100 %. 100 = no image at all (not even downloaded). Default hidden. */
+  thumbCensor: 100,
 });

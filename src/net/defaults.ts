@@ -29,5 +29,7 @@ export const MAX_ID3_TAG_BYTES = 4 * 1024 * 1024;
 export const BUDGET_WARN_FRACTION = 0.8;
 export const MIN_USER_BUDGET = 20;
 export const PAGE_CACHE_MAX_ENTRIES = 200;
+/** Total cached text, in characters. Older entries are evicted first (pages can be 100+ KB). */
+export const PAGE_CACHE_MAX_CHARS = 4_000_000;
 export const SEEK_MIN_INTERVAL_MS = 1000;
 export const LOG_SIZE = 200;

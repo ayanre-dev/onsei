@@ -5,6 +5,7 @@ import TrackPlayer, { State, usePlaybackState } from 'react-native-track-player'
 import { ChapterList } from '../../src/components/ChapterList';
 import { ErrorBanner } from '../../src/components/ErrorBanner';
 import { Scrubber } from '../../src/components/Scrubber';
+import { Thumb } from '../../src/components/Thumb';
 import { cancelLoad, playItem } from '../../src/player/loadItem';
 import { jump, nextChapter, previousChapter } from '../../src/player/seek';
 import { usePlayer } from '../../src/player/state';
@@ -37,10 +38,15 @@ export default function PlayerScreen() {
   return (
     <View style={s.screen}>
       <View style={s.top}>
-        <Text style={s.title} numberOfLines={3}>
-          {item.title}
-        </Text>
-        <Text style={s.host}>{new URL(item.url).hostname}</Text>
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+          {item.thumb ? <Thumb uri={item.thumb} title={item.title} style={s.thumb} /> : null}
+          <View style={{ flex: 1 }}>
+            <Text style={s.title} numberOfLines={3}>
+              {item.title}
+            </Text>
+            <Text style={s.host}>{new URL(item.url).hostname}</Text>
+          </View>
+        </View>
 
         {isCurrent && (p.error || p.waitingUntil) ? (
           <View style={{ marginTop: 12 }}>
@@ -94,6 +100,7 @@ function Btn({ label, onPress, disabled }: { label: string; onPress: () => void;
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   top: { padding: pad },
+  thumb: { width: 88, height: 88, borderRadius: 8 },
   title: { color: c.text, fontSize: 22, fontWeight: '600' },
   host: { color: c.muted, marginTop: 4 },
   controls: {

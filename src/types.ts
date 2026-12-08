@@ -10,6 +10,8 @@ export interface Item {
   url: string;
   title: string;
   mediaUrl?: string;
+  /** Thumbnail from the site's page (shown through the censor setting). */
+  thumb?: string;
   expiresAt?: number;
   chapters?: Chapter[];
   /** Chapters are cached against this; a different length means a different file. */

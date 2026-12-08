@@ -1,4 +1,4 @@
-import { PAGE_CACHE_MAX_ENTRIES } from './defaults';
+import { PAGE_CACHE_MAX_CHARS, PAGE_CACHE_MAX_ENTRIES } from './defaults';
 import { KV, Persisted } from './persist';
 
 export interface CacheEntry {
@@ -34,12 +34,17 @@ export class PageCache {
 
   put(entry: Omit<CacheEntry, 'usedAt'>): void {
     this.store.value[entry.url] = { ...entry, usedAt: Date.now() };
-    const keys = Object.keys(this.store.value);
-    if (keys.length > PAGE_CACHE_MAX_ENTRIES) {
-      keys
-        .sort((a, b) => this.store.value[a].usedAt - this.store.value[b].usedAt)
-        .slice(0, keys.length - PAGE_CACHE_MAX_ENTRIES)
-        .forEach((k) => delete this.store.value[k]);
+    // Evict least recently used until both the entry count and the total size fit.
+    const v = this.store.value;
+    const keys = Object.keys(v).sort((a, b) => v[a].usedAt - v[b].usedAt);
+    let chars = keys.reduce((n, k) => n + v[k].text.length, 0);
+    let count = keys.length;
+    for (const k of keys) {
+      if (count <= PAGE_CACHE_MAX_ENTRIES && chars <= PAGE_CACHE_MAX_CHARS) break;
+      if (k === entry.url && count === 1) break;
+      chars -= v[k].text.length;
+      count -= 1;
+      delete v[k];
     }
     this.store.save();
   }

@@ -11,14 +11,16 @@ export function getItem(id: string): Item | undefined {
   return library.get().items.find((i) => i.id === id);
 }
 
-export function addItem(url: string): Item {
+export function addItem(url: string, knownTitle?: string): Item {
   const existing = library.get().items.find((i) => i.url === url);
   if (existing) return existing;
-  let title = url;
-  try {
-    title = decodeURIComponent(new URL(url).pathname.split('/').pop() || url);
-  } catch {
-    // keep raw url
+  let title = knownTitle ?? url;
+  if (!knownTitle) {
+    try {
+      title = decodeURIComponent(new URL(url).pathname.split('/').pop() || url);
+    } catch {
+      // keep raw url
+    }
   }
   const item: Item = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, url, title, addedAt: Date.now() };
   library.set((s) => ({ items: [item, ...s.items] }));
