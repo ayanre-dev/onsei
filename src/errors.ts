@@ -13,6 +13,7 @@ export type ErrorKind =
   | 'notAudio'
   | 'http'
   | 'parse'
+  | 'catalog'
   | 'aborted';
 
 export class AppError extends Error {
@@ -48,6 +49,8 @@ export const notAudio = (host: string) =>
 export const httpError = (host: string, status: number) =>
   new AppError('http', `Request failed (${status}).`, { host, status });
 export const parseError = (msg: string) => new AppError('parse', msg);
+export const catalogRequiresWebView = () =>
+  new AppError('catalog', 'Open this item from Browse to resolve it in the in-app browser.');
 export const aborted = () => new AppError('aborted', 'Cancelled.');
 
 export const isAppError = (e: unknown): e is AppError => e instanceof AppError;

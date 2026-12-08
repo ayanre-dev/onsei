@@ -1,8 +1,9 @@
 // The ONLY code that puts audio into the player queue. One stream app-wide.
 // Order: abort previous → resolve → probe (also reads ID3 header) → chapters → reset → add → seek → play.
+// HLS (.m3u8): the probe reads the playlist once; no ID3 step, chapters come only from the adapter.
 
 import NetInfo from '@react-native-community/netinfo';
-import TrackPlayer from 'react-native-track-player';
+import TrackPlayer, { TrackType } from 'react-native-track-player';
 import { adapterFor } from '../adapters/registry';
 import type { ResolvedItem } from '../adapters/types';
 import { fetchChapters } from '../chapters/fetchTag';
@@ -48,7 +49,7 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
     const stillValid = item.mediaUrl && (!item.expiresAt || item.expiresAt > Date.now() + 60_000);
     let resolved: ResolvedItem = stillValid
       ? { title: item.title, mediaUrl: item.mediaUrl!, expiresAt: item.expiresAt }
-      : await adapter.resolve(item.url, { net, session, bypassCache: false });
+      : await adapter.resolve(item.url, { net, session, transport: 'native', bypassCache: false });
 
     // 2. Probe (one request: status + content type + ID3 header)
     const headersFor = (url: string) =>
@@ -60,7 +61,7 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
     } catch (e) {
       // Expired signed URL: re-resolve ONCE, never retry the same URL.
       if (isAppError(e) && e.kind === 'forbidden' && resolved.expiresAt) {
-        resolved = await adapter.resolve(item.url, { net, session, bypassCache: true });
+        resolved = await adapter.resolve(item.url, { net, session, transport: 'native', bypassCache: true });
         headers = headersFor(resolved.mediaUrl);
         result = await probe(net, resolved.mediaUrl, { session, headers, policy });
       } else {
@@ -68,12 +69,20 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
       }
     }
 
-    // 3. Chapters: cache (same file length) → adapter → ID3 tag
-    let chapters: Chapter[] | undefined =
-      item.chapters && item.totalLength != null && item.totalLength === result.totalLength
-        ? item.chapters
-        : resolved.chapters;
-    if (!chapters) {
+    // 3. Chapters.
+    //    File: cache (same file length) → adapter → ID3 tag.
+    //    HLS:  adapter → cache (same media URL). Segments carry no ID3 CHAP frames.
+    const totalLength = result.kind === 'file' ? result.totalLength : undefined;
+    let chapters: Chapter[] | undefined;
+    if (result.kind === 'hls') {
+      chapters = resolved.chapters ?? (item.mediaUrl === resolved.mediaUrl ? item.chapters : undefined);
+    } else {
+      chapters =
+        item.chapters && item.totalLength != null && item.totalLength === result.totalLength
+          ? item.chapters
+          : resolved.chapters;
+    }
+    if (!chapters && result.kind === 'file') {
       try {
         chapters = normalizeChapters(
           await fetchChapters(net, resolved.mediaUrl, result.head, { session, headers, policy }),
@@ -88,7 +97,7 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
       title: resolved.title || item.title,
       mediaUrl: resolved.mediaUrl,
       expiresAt: resolved.expiresAt,
-      totalLength: result.totalLength,
+      totalLength,
       ...(chapters ? { chapters } : {}),
       gone: false,
     });
@@ -96,7 +105,13 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
 
     // 4. Hand to the native player: always reset first, one item in the queue.
     await TrackPlayer.reset();
-    await TrackPlayer.add({ url: resolved.mediaUrl, headers, title: resolved.title || item.title, artist: 'Onsei' });
+    await TrackPlayer.add({
+      url: resolved.mediaUrl,
+      headers,
+      title: resolved.title || item.title,
+      artist: 'Onsei',
+      ...(result.kind === 'hls' ? { type: TrackType.HLS } : {}),
+    });
     const resumeAt = library.get().positions[id] ?? 0;
     if (resumeAt > 5) await TrackPlayer.seekTo(resumeAt);
     await TrackPlayer.play();

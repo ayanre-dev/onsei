@@ -34,6 +34,8 @@ export function messageFor(e: AppError): string {
       return 'Got a web page instead of audio. If on public Wi-Fi, sign in to it first.';
     case 'parse':
       return 'This site changed; the adapter needs an update.';
+    case 'catalog':
+      return 'Open this item from Browse to resolve it in the in-app browser.';
     case 'http':
       return `Request failed (${e.info.status}).`;
     default:
@@ -69,7 +71,7 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel }: {
   }
   if (!error) return null;
   // No Retry button while blocked: retrying is exactly what a ban looks like.
-  const canRetry = onRetry && !['circuit', 'budget', 'gone', 'parse', 'itemLimit'].includes(error.kind);
+  const canRetry = onRetry && !['circuit', 'budget', 'gone', 'parse', 'catalog', 'itemLimit'].includes(error.kind);
   return (
     <View style={s.box}>
       <Text style={s.text}>{messageFor(error)}</Text>

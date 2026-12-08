@@ -2,7 +2,7 @@ import { createNetClient, LoadSession, NetDeps } from '../client';
 import { memoryKV, KV } from '../persist';
 import { mergePolicy, effectiveBudget } from '../policy';
 import { DEFAULT_POLICY } from '../defaults';
-import { probe } from '../probe';
+import { probe, probeFile } from '../probe';
 
 type Reply = { status: number; headers?: Record<string, string>; body?: string };
 
@@ -280,7 +280,7 @@ describe('probe', () => {
     const { net, fn, calls } = client([
       { status: 206, headers: { 'Content-Type': 'audio/mpeg', 'Content-Range': 'bytes 0-9/123456' }, body: 'ID3abcdefg' },
     ]);
-    const r = (await settle(probe(net, 'https://cdn.example/a.mp3'))).value!;
+    const r = (await settle(probeFile(net, 'https://cdn.example/a.mp3'))).value!;
     expect(fn).toHaveBeenCalledTimes(1);
     expect(calls[0].headers.Range).toBe('bytes=0-9');
     expect(r.totalLength).toBe(123456);
@@ -300,7 +300,7 @@ describe('probe', () => {
       allowCellular: () => false,
       userBudget: () => undefined,
     });
-    const r = (await settle(probe(net, 'https://cdn.example/a.mp3'))).value!;
+    const r = (await settle(probeFile(net, 'https://cdn.example/a.mp3'))).value!;
     expect(r.rangeSupported).toBe(false);
     expect(read).not.toHaveBeenCalled();
   });
@@ -308,6 +308,47 @@ describe('probe', () => {
   it('HTML instead of audio → notAudio', async () => {
     const { net } = client([{ status: 206, headers: { 'Content-Type': 'text/html' } }]);
     expect((await settle(probe(net, 'https://cdn.example/a.mp3'))).error.kind).toBe('notAudio');
+  });
+});
+
+describe('probe (HLS)', () => {
+  const M3U8 = 'https://media.example/RJ0001.m3u8';
+  const playlist = ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXTINF:10.0,', 'seg0.ts', '#EXTINF:5.5,', 'seg1.ts', '#EXT-X-ENDLIST'].join(String.fromCharCode(10));
+
+  it('reads the playlist in one request, no Range, adapter headers passed through', async () => {
+    const { net, fn, calls } = client([
+      { status: 200, headers: { 'Content-Type': 'application/vnd.apple.mpegurl' }, body: playlist },
+    ]);
+    const r = (await settle(probe(net, M3U8, { headers: { Referer: 'https://site.example/' } }))).value!;
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(calls[0].url).toBe(M3U8);
+    expect(calls[0].headers.Range).toBeUndefined();
+    expect(calls[0].headers.Referer).toBe('https://site.example/');
+    expect(r).toEqual({ kind: 'hls', master: false, durationSec: 15.5 });
+  });
+
+  it('accepts a playlist served as text/plain or octet-stream', async () => {
+    for (const type of ['text/plain', 'application/octet-stream', 'application/x-mpegURL']) {
+      const { net } = client([{ status: 200, headers: { 'Content-Type': type }, body: playlist }]);
+      expect((await settle(probe(net, M3U8))).value?.kind).toBe('hls');
+    }
+  });
+
+  it('HTML instead of a playlist → notAudio, no retry', async () => {
+    const { net, fn } = client([{ status: 200, headers: { 'Content-Type': 'text/html' }, body: '<html>' }]);
+    expect((await settle(probe(net, M3U8))).error.kind).toBe('notAudio');
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('body that is not #EXTM3U → notAudio', async () => {
+    const { net } = client([{ status: 200, headers: { 'Content-Type': 'text/plain' }, body: 'nope' }]);
+    expect((await settle(probe(net, M3U8))).error.kind).toBe('notAudio');
+  });
+
+  it('403 (e.g. missing Referer / block page) → forbidden after exactly 1 request', async () => {
+    const { net, fn } = client([{ status: 403, headers: { 'Content-Type': 'text/html' } }]);
+    expect((await settle(probe(net, M3U8))).error.kind).toBe('forbidden');
+    expect(fn).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -24,9 +24,9 @@ If a task seems to require breaking one of these, stop and ask the user instead.
 
 ## Status (2026-12-08)
 
-- **Done in code, verified on Windows** (`npm run check` green, 45 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`).
+- **Done in code, verified on Windows** (`npm run check` green, 51 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`).
 - **Not yet verified on a device:** everything in M1's and M4's "Done when" lists that needs an iPhone (background audio, lock screen, interruptions, RNTP 4.1.2 on the New Architecture with RN 0.88). Needs a dev build: see M1.6.
-- **Not started:** M5 (site chosen: japaneseasmr.com; native catalog design (D27, D30–D32); waiting on the user's checks and fixtures in 5.0), M6.
+- **Partially implemented:** M5 JapaneseASMR fixture-backed parsers, policy, adapter registration, and HLS playback path (D33: `.m3u8` playlist probe, no ID3, `TrackType.HLS`). Still needs the WebView transport/challenge flow, native catalog screens, the terms/robots check, and device verification. M6 is not started.
 - Bundle ID in `app.json` is still the placeholder `com.yourname.onsei`.
 
 ---
@@ -302,8 +302,9 @@ How requests flow:
 5.0 **Blocking checks. The user does these in their own browser and reports back; Claude does not visit the site.**
    a. The site's terms and `robots.txt`: anything about personal use, apps, or limits?
    b. Audio: DevTools → Network → "media" → press play → copy the URL → open it in a **private window**. Does it play without a Cloudflare check?
+      **Result (2026-12-09):** media is HLS (`https://v.weeab0o.xyz/<RJ code>.m3u8`), a different host from the site. It plays on the site in a private window; opened directly it fails because the host requires the site's `Referer`. No Cloudflare check reported on the media host. The adapter's `Referer: https://japaneseasmr.com/` is passed to the probe and to RNTP (§2.6). Still to verify on device: AVPlayer sends that header on every segment request.
    c. Thumbnail: right-click a thumbnail → open the image in a new tab → copy that URL → open it in a private window. Does it load without a check?
-   d. Save as "HTML only" into `src/adapters/japaneseasmr/__tests__/fixtures/`: `home.html`, `category-p1.html`, `category-p2.html`, `search.html`, `item-1.html`, `item-2.html`. Put the audio URL for each item in `urls.txt`.
+   d. Save as "HTML only" into `src/adapters/japaneseasmr/__tests__/fixtures/`: `home.html`, `category-p1.html`, `search.html`, and `item-1.html`. The parser should extract the audio URL from `item-1.html`; add it to `urls.txt` only if the HTML-only save omits it. This reduced set does not validate page-2 pagination or alternate item layouts.
    - If (b) fails, stop: the audio can't play natively without bypassing the check. Ask the user (option: play inside the WebView, losing lock-screen chapters).
    - If (c) fails, thumbnails go through `webviewFetch` as data URLs, only for rows on screen (slower; ask first).
 5.1 Install `react-native-webview`, `expo-image`, `@react-native-community/slider` (via `npx expo install`), then rebuild the dev client.
@@ -379,3 +380,4 @@ Decisions made to fill gaps or resolve conflicts in `onsei.md`. Change only with
 | D32 | App becomes 3 tabs: Browse, Library, Settings | Browsing is now the main entry point; Library keeps saved items and resume positions. |
 | D29 | If the audio file itself is behind the Cloudflare check, don't work around it: fall back to the site's own player in the WebView (user decides) | Same rule as D26. |
 | D24 | M1 test MP3 not bundled; first audio is a direct link pasted in the app (through the net layer) | The net layer already exists, so the "no request before limits" goal is met without a bundled file. |
+| D33 | HLS (`.m3u8`) is a second media kind. Probe = one GET of the playlist (no Range, HTML or non-`#EXTM3U` → `NotAudioError`, variants/segments never fetched); no ID3 step, chapters only from the adapter; queued with `TrackType.HLS`. The MP3 path stays for direct links. | The chosen site serves HLS, not single MP3s. Segment requests come from AVPlayer (like MP3 Range reads) and are bounded by `guardedSeek`. |

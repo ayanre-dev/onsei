@@ -22,6 +22,7 @@ it('generic resolve makes no request', async () => {
   const r = await adapterFor('https://x.example/My%20Show.mp3').resolve('https://x.example/My%20Show.mp3', {
     net,
     session: {} as never,
+    transport: 'native',
     bypassCache: false,
   });
   expect(r).toEqual({ title: 'My Show', mediaUrl: 'https://x.example/My%20Show.mp3' });

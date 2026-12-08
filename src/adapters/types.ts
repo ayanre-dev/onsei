@@ -14,8 +14,41 @@ export interface ResolvedItem {
 export interface ResolveContext {
   net: NetClient;
   session: LoadSession;
+  /** Site pages must be resolved by the WebView-backed client, never native fetch. */
+  transport: 'native' | 'webview';
   /** True when re-resolving an expired signed URL: skip the page cache. */
   bypassCache: boolean;
+}
+
+export interface CatalogMenuEntry {
+  label: string;
+  url: string;
+}
+
+export interface CatalogListingItem {
+  title: string;
+  url: string;
+  thumb?: string;
+}
+
+export interface CatalogListing {
+  items: CatalogListingItem[];
+  nextPage?: string;
+}
+
+export interface CatalogItem extends ResolvedItem {
+  thumb?: string;
+}
+
+export interface SiteCatalog {
+  homeUrl: string;
+  searchUrl(query: string): string;
+  allowedHosts: readonly string[];
+  listingCacheTtlMs: number;
+  itemCacheTtlMs: number;
+  parseMenu(html: string): CatalogMenuEntry[];
+  parseListing(html: string, pageUrl: string): CatalogListing;
+  parseItem(html: string, pageUrl: string): CatalogItem;
 }
 
 export interface SiteAdapter {
@@ -26,6 +59,7 @@ export interface SiteAdapter {
   /** At most one page request (+ one optional JSON request), always through ctx.net. */
   resolve(url: string, ctx: ResolveContext): Promise<ResolvedItem>;
   headers?(): Record<string, string>;
+  catalog?: SiteCatalog;
   /** Hosts allowed to receive this adapter's Cookie header. */
   cookieHosts?: string[];
   needsWebLogin?: boolean;
