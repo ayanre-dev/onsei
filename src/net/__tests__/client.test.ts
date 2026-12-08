@@ -1,0 +1,322 @@
+import { createNetClient, LoadSession, NetDeps } from '../client';
+import { memoryKV, KV } from '../persist';
+import { mergePolicy, effectiveBudget } from '../policy';
+import { DEFAULT_POLICY } from '../defaults';
+import { probe } from '../probe';
+
+type Reply = { status: number; headers?: Record<string, string>; body?: string };
+
+/** Mock fetch that answers from a script and records when each call happened. */
+function scripted(replies: (Reply | 'neterr')[]) {
+  const calls: { url: string; at: number; headers: Record<string, string> }[] = [];
+  const fn = jest.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, at: Date.now(), headers: init.headers as Record<string, string> });
+    const r = replies.length > 1 ? replies.shift()! : replies[0];
+    if (r === 'neterr') throw new TypeError('Network request failed');
+    const h = Object.fromEntries(Object.entries(r.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    return {
+      status: r.status,
+      headers: { get: (n: string) => h[n.toLowerCase()] ?? null },
+      text: async () => r.body ?? '',
+      arrayBuffer: async () => new TextEncoder().encode(r.body ?? '').buffer,
+    } as unknown as Response;
+  });
+  return { fn, calls };
+}
+
+function client(replies: (Reply | 'neterr')[], over: Partial<NetDeps> = {}, kv: KV = memoryKV()) {
+  const f = scripted(replies);
+  let online = true;
+  const net = createNetClient({
+    fetch: f.fn as unknown as typeof fetch,
+    kv,
+    connectivity: async () => ({ online, cellular: false }),
+    allowCellular: () => false,
+    userBudget: () => undefined,
+    random: () => 0,
+    ...over,
+  });
+  return { net, ...f, setOnline: (v: boolean) => (online = v), kv };
+}
+
+const A = 'https://a.example/page';
+const A2 = 'https://a.example/other';
+const B = 'https://b.example/page';
+const ok: Reply = { status: 200, body: 'ok' };
+
+/** Run a promise to completion while advancing fake time. */
+async function settle<T>(p: Promise<T>, ms = 60 * 60_000): Promise<{ value?: T; error?: any }> {
+  let out: { value?: T; error?: any } | undefined;
+  p.then((value) => (out = { value }), (error) => (out = { error }));
+  for (let t = 0; t < ms && !out; t += 250) await jest.advanceTimersByTimeAsync(250);
+  if (!out) throw new Error('did not settle');
+  return out;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-12-08T10:00:00'));
+});
+afterEach(() => jest.useRealTimers());
+
+describe('limiter', () => {
+  it('spaces requests to the same host by >= 2 s and never overlaps them', async () => {
+    const { net, calls } = client([ok]);
+    const all = Promise.all([net.get(A), net.get(A2), net.get(`${A}?3`)]);
+    await settle(all);
+    expect(calls).toHaveLength(3);
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(2000);
+    expect(calls[2].at - calls[1].at).toBeGreaterThanOrEqual(2000);
+  });
+
+  it('adds jitter within 0..500 ms', async () => {
+    const { net, calls } = client([ok], { random: () => 0.999 });
+    await settle(Promise.all([net.get(A), net.get(A2)]));
+    const gap = calls[1].at - calls[0].at;
+    expect(gap).toBeGreaterThanOrEqual(2000);
+    expect(gap).toBeLessThanOrEqual(2500);
+  });
+
+  it('different hosts do not wait for each other', async () => {
+    const { net, calls } = client([ok]);
+    await settle(Promise.all([net.get(A), net.get(B)]));
+    expect(Math.abs(calls[1].at - calls[0].at)).toBeLessThan(2000);
+  });
+
+  it('dedupes identical in-flight GETs', async () => {
+    const { net, fn } = client([ok]);
+    await settle(Promise.all([1, 2, 3, 4, 5].map(() => net.get(A))));
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cache', () => {
+  it('fresh entry → no request; stale → conditional request; 304 → cached body', async () => {
+    const { net, fn, calls } = client([
+      { status: 200, body: 'page', headers: { etag: '"v1"' } },
+      { status: 304 },
+    ]);
+    await settle(net.get(A, { cache: true }));
+    const again = await settle(net.get(A, { cache: true }));
+    expect(again.value!.fromCache).toBe(true);
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    jest.setSystemTime(Date.now() + DEFAULT_POLICY.pageCacheTtlMs + 1);
+    const revalidated = await settle(net.get(A, { cache: true }));
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(calls[1].headers['If-None-Match']).toBe('"v1"');
+    expect(revalidated.value!.text).toBe('page');
+  });
+});
+
+describe('429 / 5xx / errors', () => {
+  it('honours Retry-After exactly', async () => {
+    const { net, calls } = client([{ status: 429, headers: { 'Retry-After': '10' } }, ok]);
+    await settle(net.get(A));
+    expect(calls).toHaveLength(2);
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(10_000);
+    expect(calls[1].at - calls[0].at).toBeLessThan(12_000);
+  });
+
+  it('429 without Retry-After: 30/60/120 s, then breaker; later calls send nothing', async () => {
+    const { net, calls, fn } = client([{ status: 429 }]);
+    const r = await settle(net.get(A));
+    expect(r.error.kind).toBe('circuit');
+    expect(calls).toHaveLength(4);
+    const gaps = calls.slice(1).map((c, i) => c.at - calls[i].at);
+    expect(gaps[0]).toBeGreaterThanOrEqual(30_000);
+    expect(gaps[1]).toBeGreaterThanOrEqual(60_000);
+    expect(gaps[2]).toBeGreaterThanOrEqual(120_000);
+
+    // The user mashing retry sends nothing.
+    for (let i = 0; i < 5; i++) expect((await settle(net.get(A))).error.kind).toBe('circuit');
+    expect(fn).toHaveBeenCalledTimes(4);
+
+    // After 15 minutes the breaker closes.
+    jest.setSystemTime(Date.now() + 15 * 60_000 + 1);
+    expect((await settle(net.get(A2))).error.kind).toBe('circuit'); // still 429 → counts again
+  });
+
+  it('long Retry-After opens the breaker instead of waiting', async () => {
+    const { net, fn } = client([{ status: 429, headers: { 'Retry-After': '3600' } }]);
+    const r = await settle(net.get(A));
+    expect(r.error.kind).toBe('circuit');
+    expect(r.error.info.until - Date.now()).toBeGreaterThan(59 * 60_000);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('503: one retry after 5 s, second failure opens breaker', async () => {
+    const { net, calls } = client([{ status: 503 }]);
+    const r = await settle(net.get(A));
+    expect(r.error.kind).toBe('circuit');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(5000);
+  });
+
+  it('503 then 200 resets the counter', async () => {
+    const { net, fn } = client([{ status: 503 }, ok, { status: 503 }, ok]);
+    await settle(net.get(A));
+    const r = await settle(net.get(A2));
+    expect(r.value!.status).toBe(200);
+    expect(fn).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    [401, 'forbidden'],
+    [403, 'forbidden'],
+    [404, 'gone'],
+    [410, 'gone'],
+    [418, 'http'],
+  ])('%i → %s with exactly one request', async (status, kind) => {
+    const { net, fn } = client([{ status }]);
+    expect((await settle(net.get(A))).error.kind).toBe(kind);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('network error: one retry after 3 s when online', async () => {
+    const { net, calls } = client(['neterr']);
+    const r = await settle(net.get(A));
+    expect(r.error.kind).toBe('network');
+    expect(calls).toHaveLength(2);
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(3000);
+  });
+
+  it('offline: no request at all', async () => {
+    const c = client([ok]);
+    c.setOnline(false);
+    expect((await settle(c.net.get(A))).error.kind).toBe('offline');
+    expect(c.fn).not.toHaveBeenCalled();
+  });
+
+  it('cellular with streaming on cellular off: no request', async () => {
+    const c = client([ok], { connectivity: async () => ({ online: true, cellular: true }) });
+    expect((await settle(c.net.get(A))).error.kind).toBe('cellular');
+    expect(c.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('budget', () => {
+  it('stops at the daily limit, counts retries, resets next day', async () => {
+    const { net, fn } = client([ok], { userBudget: () => 20 });
+    for (let i = 0; i < 20; i++) await settle(net.get(`${A}?${i}`));
+    expect(fn).toHaveBeenCalledTimes(20);
+    const r = await settle(net.get(`${A}?x`));
+    expect(r.error.kind).toBe('budget');
+    expect(fn).toHaveBeenCalledTimes(20);
+
+    jest.setSystemTime(new Date('2026-12-09T00:00:01'));
+    expect((await settle(net.get(`${A}?y`))).value!.status).toBe(200);
+  });
+
+  it('retries count against the budget', async () => {
+    const { net } = client([{ status: 429, headers: { 'Retry-After': '1' } }, ok]);
+    await settle(net.get(A));
+    expect(net.budget.used('a.example')).toBe(2);
+  });
+
+  it('user cannot raise the budget above the policy or below 20', () => {
+    expect(effectiveBudget(DEFAULT_POLICY, 5000)).toBe(200);
+    expect(effectiveBudget(DEFAULT_POLICY, 1)).toBe(20);
+  });
+});
+
+describe('item load session', () => {
+  it('rejects the 5th first attempt', async () => {
+    const { net, fn } = client([ok]);
+    const s = new LoadSession();
+    for (let i = 0; i < 4; i++) await settle(net.get(`${A}?${i}`, { session: s }));
+    expect((await settle(net.get(`${A}?5`, { session: s }))).error.kind).toBe('itemLimit');
+    expect(fn).toHaveBeenCalledTimes(4);
+  });
+
+  it('caps total attempts including retries at 7', async () => {
+    const { net, fn } = client([{ status: 429, headers: { 'Retry-After': '1' } }, { status: 429, headers: { 'Retry-After': '1' } }, { status: 429, headers: { 'Retry-After': '1' } }, ok]);
+    const s = new LoadSession();
+    await settle(net.get(A, { session: s })); // 4 attempts
+    await settle(net.get(A2, { session: s })); // 5
+    await settle(net.get(`${A}?3`, { session: s })); // 6
+    await settle(net.get(`${A}?4`, { session: s })); // 7
+    expect(s.attempts).toBe(7);
+    expect(fn).toHaveBeenCalledTimes(7);
+  });
+
+  it('aborting a session drops queued requests without sending them', async () => {
+    const { net, fn } = client([ok]);
+    const s = new LoadSession();
+    const first = net.get(A, { session: s });
+    const second = net.get(A2, { session: s });
+    await jest.advanceTimersByTimeAsync(100);
+    s.abort();
+    await settle(first);
+    expect((await settle(second)).error.kind).toBe('aborted');
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('persistence', () => {
+  it('breaker and budget survive an app restart', async () => {
+    const kv = memoryKV();
+    const first = client([{ status: 429, headers: { 'Retry-After': '3600' } }], {}, kv);
+    await settle(first.net.get(A));
+    await jest.advanceTimersByTimeAsync(10);
+
+    const second = client([ok], {}, kv);
+    expect((await settle(second.net.get(A))).error.kind).toBe('circuit');
+    expect(second.fn).not.toHaveBeenCalled();
+    expect(second.net.budget.used('a.example')).toBe(1);
+  });
+
+  it('reset breakers clears the block but not the budget', async () => {
+    const { net } = client([{ status: 429, headers: { 'Retry-After': '3600' } }, ok]);
+    await settle(net.get(A));
+    net.resetBreakers();
+    expect((await settle(net.get(A2))).value!.status).toBe(200);
+    expect(net.budget.used('a.example')).toBe(2);
+  });
+});
+
+describe('probe', () => {
+  it('reads status, length and the 10 ID3 header bytes in one request', async () => {
+    const { net, fn, calls } = client([
+      { status: 206, headers: { 'Content-Type': 'audio/mpeg', 'Content-Range': 'bytes 0-9/123456' }, body: 'ID3abcdefg' },
+    ]);
+    const r = (await settle(probe(net, 'https://cdn.example/a.mp3'))).value!;
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(calls[0].headers.Range).toBe('bytes=0-9');
+    expect(r.totalLength).toBe(123456);
+    expect(r.head).toHaveLength(10);
+  });
+
+  it('server ignoring Range → body never read', async () => {
+    const f = scripted([{ status: 200, headers: { 'Content-Type': 'audio/mpeg' }, body: 'x'.repeat(1000) }]);
+    const read = jest.fn();
+    const net = createNetClient({
+      fetch: (async (u: string, i: RequestInit) => {
+        const r = await f.fn(u, i);
+        return { ...r, status: r.status, headers: r.headers, arrayBuffer: read, text: read } as unknown as Response;
+      }) as unknown as typeof fetch,
+      kv: memoryKV(),
+      connectivity: async () => ({ online: true, cellular: false }),
+      allowCellular: () => false,
+      userBudget: () => undefined,
+    });
+    const r = (await settle(probe(net, 'https://cdn.example/a.mp3'))).value!;
+    expect(r.rangeSupported).toBe(false);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('HTML instead of audio → notAudio', async () => {
+    const { net } = client([{ status: 206, headers: { 'Content-Type': 'text/html' } }]);
+    expect((await settle(probe(net, 'https://cdn.example/a.mp3'))).error.kind).toBe('notAudio');
+  });
+});
+
+describe('policy', () => {
+  it('adapters can only tighten the defaults', () => {
+    const loose = mergePolicy({ minIntervalMs: 10, jitterMs: 0, dailyBudget: 10_000, pageCacheTtlMs: 1 });
+    expect(loose).toEqual(DEFAULT_POLICY);
+    const strict = mergePolicy({ minIntervalMs: 5000, dailyBudget: 100 });
+    expect(strict.minIntervalMs).toBe(5000);
+    expect(strict.dailyBudget).toBe(100);
+  });
+});

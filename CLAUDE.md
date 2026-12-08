@@ -1,0 +1,344 @@
+# CLAUDE.md — Onsei (personal iOS audio streaming player)
+
+`onsei.md` is the product spec. This file is the **build contract**: the rules you must never break, the decisions already made, and the step-by-step implementation plan. If this file and `onsei.md` disagree, this file wins (it resolves the spec's gaps and conflicts; see "Decisions log").
+
+---
+
+## 0. Read this first: the non-negotiable rules
+
+These exist so the app never behaves like a crawler and never gets the user's IP throttled or banned. Breaking any of them is a bug, even if a feature "works".
+
+1. **`fetch` / `XMLHttpRequest` is called only in `src/net/client.ts`.** Every other file uses the `NetClient` passed to it. ESLint enforces this (step 2.1). Never add axios, ky, or any other HTTP library.
+2. **Nothing sends a request to a host whose circuit breaker is open.** Not the user tapping play, not a retry, not a probe, not the WebView sign-in, not RNTP. `loadItem.ts` checks the breaker before touching the queue.
+3. **One request at a time per host, ≥ 2 s apart (+0–500 ms jitter), measured from the end of the previous one.** Retries go through the same limiter; they do not jump the queue.
+4. **Never retry 401, 403, 404, 410, or a parse error.** Never loop a sign-in. Never retry a 429 faster than `Retry-After` says.
+5. **Breaker, backoff and daily-budget state is persisted** (AsyncStorage) so killing and relaunching the app does not reset them.
+6. **One audio stream app-wide. No prefetch, no background polling, no scheduled requests, no bulk download.**
+7. **One fixed, honest User-Agent per source.** No UA / IP / proxy rotation, no headless-browser tricks, no bot-check or paywall bypass. If a site blocks the app, the answer is "don't support that site", not a workaround.
+8. **Claude Code itself never makes live requests to a target site** while developing: no `curl`, no WebFetch, no scripts that hit it. Adapter parsers are written against fixtures the user saves by hand from their browser. Tests can never reach the network (step 2.9 makes unmocked `fetch` throw).
+9. **The site adapter is not chosen yet.** Do not pick one, do not write one, until the user names it at M5. Only `generic` (direct MP3 URL) exists before that.
+
+If a task seems to require breaking one of these, stop and ask the user instead.
+
+---
+
+## Status (2026-12-08)
+
+- **Done in code, verified on Windows** (`npm run check` green, 45 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`).
+- **Not yet verified on a device:** everything in M1's and M4's "Done when" lists that needs an iPhone (background audio, lock screen, interruptions, RNTP 4.1.2 on the New Architecture with RN 0.88). Needs a dev build: see M1.6.
+- **Not started:** M5 (no site chosen), M6.
+- Bundle ID in `app.json` is still the placeholder `com.yourname.onsei`.
+
+---
+
+## 1. Project facts
+
+| Item | Value |
+| --- | --- |
+| App | Personal, sideloaded iOS player for long single-file MP3s with ID3v2 `CHAP` chapters |
+| Repo root | This folder (`onsei/`). The Expo app is scaffolded **here**, not in a subfolder. `onsei.md` stays as the spec. |
+| Language | TypeScript, `strict: true`, no `any` in `src/net/` or `src/chapters/` |
+| Package manager | npm (commit `package-lock.json`) |
+| Framework | Expo SDK — latest stable at scaffold time, then **pinned**. No SDK upgrade mid-project without redoing M1 checks. |
+| Audio | `react-native-track-player` v4, exact version pinned (no `^`) |
+| Dev machine | Windows. JS, tests and lint run here. iOS binaries need macOS or EAS (see M1.6). |
+| Bundle ID | `com.<yourname>.onsei` — ask the user for `<yourname>` at M1 |
+| Storage key prefix | `onsei:` for every AsyncStorage key; `onsei.` for SecureStore keys |
+
+### Commands (once scaffolded)
+
+```
+npm run typecheck     # tsc --noEmit
+npm run lint          # eslint . (includes the network-boundary rules)
+npm test              # jest (no network, no device)
+npm run check         # typecheck + lint + test — run before saying any step is done
+npx expo start --dev-client
+python scripts/make_fixtures.py   # regenerate ID3 fixtures (pip install mutagen)
+```
+
+### Working rules for Claude
+
+- Work milestone by milestone, step by step, in the order below. Do not start M(n+1) until M(n)'s "Done when" list passes.
+- After each step: `npm run check` must pass. Report failures honestly with output.
+- Prefer small files that match the directory tree in `onsei.md`. Do not add folders or libraries not listed there without asking.
+- Tests for `src/net/` and `src/chapters/` are written **with** the code, not after.
+- Initialise git at step 1.1 and commit at the end of each step (conventional commit messages).
+
+---
+
+## 2. Rate-limiting design (exact behaviour)
+
+This is the reference for M2. Every number here is a default in `src/net/defaults.ts`; adapters can only make them stricter.
+
+### 2.1 Defaults
+
+```ts
+// src/net/defaults.ts
+export const DEFAULT_POLICY = {
+  minIntervalMs: 2000,        // gap after previous request to same host finishes
+  jitterMs: 500,              // + uniform random 0..500
+  maxConcurrent: 1,           // literal type 1, not configurable
+  dailyBudget: 200,           // requests per host per local calendar day
+  pageCacheTtlMs: 6 * 3600_000,
+} as const;
+
+export const REQUEST_TIMEOUT_MS = 15_000;
+export const MAX_REQUESTS_PER_ITEM_LOAD = 4;   // first attempts; see 2.4
+export const MAX_ATTEMPTS_PER_ITEM_LOAD = 7;   // hard ceiling incl. retries
+export const BREAKER_OPEN_MS = 15 * 60_000;
+export const BACKOFF_429_MS = [30_000, 60_000, 120_000]; // then breaker
+export const RETRY_5XX_MS = 5_000;             // one retry, then breaker
+export const RETRY_NETWORK_MS = 3_000;         // one retry, only if online
+export const MAX_RETRY_AFTER_WAIT_MS = 5 * 60_000; // longer → open breaker instead of waiting
+export const WAKE_JITTER_MS = [1000, 3000];    // after foreground / network return
+export const MAX_ID3_TAG_BYTES = 4 * 1024 * 1024;
+export const BUDGET_WARN_FRACTION = 0.8;
+export const MIN_USER_BUDGET = 20;
+export const PAGE_CACHE_MAX_ENTRIES = 200;     // LRU
+export const SEEK_MIN_INTERVAL_MS = 1000;
+```
+
+**Policy merge (`mergePolicy(adapter.policy)`):** `minIntervalMs = max`, `jitterMs = max`, `dailyBudget = min`, `pageCacheTtlMs = max`, `maxConcurrent = 1`. The user's settings can lower `dailyBudget` (not below 20, never above the merged value). A unit test asserts every registered adapter's merged policy is ≥ defaults in strictness.
+
+### 2.2 Request pipeline (`client.ts → request()`)
+
+Every request goes through these stages in this order. Each stage can reject with a typed error from `src/errors.ts`; a rejected request **is not sent**.
+
+1. **Normalize** — host key = `new URL(url).hostname.toLowerCase()`. Dedupe key = `method + url + Range header`.
+2. **Dedupe** — if an identical GET is in flight, return the same promise.
+3. **Cache** — if a fresh cache entry exists (TTL not passed, `expiresAt` not passed), return it. Zero network.
+4. **Connectivity** — NetInfo offline → `OfflineError`. On cellular with "Stream on cellular" off → `CellularDisabledError`.
+5. **Breaker** — host breaker open → `CircuitOpenError { reopensAt }`.
+6. **Budget** — today's count for host ≥ limit → `BudgetExceededError { resetsAt }`. ≥ 80% → emit a warning event for the UI (request still proceeds).
+7. **Item-load counter** — if the caller passed a `LoadSession`, check its counters (2.4) → `TooManyRequestsForItemError`.
+8. **Limiter** — wait for the host's serial queue slot and the min interval + jitter. Abortable.
+9. **Re-check breaker** (it may have opened while waiting in the queue).
+10. **Send** — add headers (2.6), conditional headers if cached validators exist, `AbortController` with 15 s timeout. **Increment budget before sending** (a sent request counts even if it fails).
+11. **Classify response** (2.3) → success, retry (back to stage 5 after waiting), or terminal error.
+12. **Record** — update backoff/breaker state, persist, write to the dev network log, store in cache if cacheable.
+
+### 2.3 Response handling
+
+| Response | Action | Breaker effect |
+| --- | --- | --- |
+| 200 / 206 | Success. Reset host's consecutive-failure and 429 counters. | none |
+| 200 to a request that sent `Range` | Server ignores Range: **abort the body immediately** after headers (never download a whole MP3). Treat as "no range support": skip chapters → "Full track". Still playable. | none |
+| 304 | Use cached copy, refresh its TTL. | none |
+| 401 / 403 | `ForbiddenError`. No retry. If adapter `needsWebLogin`, UI offers sign-in **once per item load**. | none |
+| 404 / 410 | `GoneError`. Mark item gone in library. No retry. | none |
+| 429 | Wait `Retry-After` exactly (seconds or HTTP-date). Without it: 30 s, 60 s, 120 s for the 1st/2nd/3rd consecutive 429. The **4th consecutive 429 opens the breaker**. If `Retry-After` > 5 min, open the breaker for `max(15 min, Retry-After)` instead of waiting. | after 4th, or long Retry-After |
+| 500 / 502 / 503 / 504 | One retry after 5 s (or `Retry-After` if present and ≤ 5 min). Second failure opens breaker. | after 2nd |
+| Timeout / network error | One retry after 3 s, only if NetInfo says online. Second failure → `NetworkError`, no breaker. | none |
+| Non-audio `Content-Type` on a media probe | `NotAudioError` (captive portal / error page). No retry. | none |
+| Any other 4xx | `HttpError`. No retry. | none |
+
+The 429 counter and 5xx counter are **per host, persisted**, and reset only on a 2xx/304.
+
+**Circuit breaker** (`backoff.ts`): state per host `{ openUntil: number }` persisted at `onsei:net:breaker`. While open, stage 5 rejects everything for that host. The UI shows a live countdown. "Reset circuit breakers" in Settings asks for confirmation, clears breaker + backoff counters, but **not** the budget, and the next request still waits for wake jitter (1–3 s).
+
+**Waiting for a retry:** retries wait in the background; the UI shows "Server asked to slow down — retrying in 0:42" with a Cancel button. Cancel aborts the load but does **not** clear the backoff counters.
+
+### 2.4 Per-item load limits
+
+A `LoadSession` is created by `store/library.ts` for each "open/play this item" action and passed through to every request.
+
+| Request | Count |
+| --- | --- |
+| Page (adapter) | 1 |
+| Optional JSON follow-up (adapter) | 1 |
+| Media probe = ID3 header (merged, see 2.5) | 1 |
+| ID3 tag body | 1 (skipped if chapters cached or adapter returned them) |
+
+- First attempts ≤ 4 (`MAX_REQUESTS_PER_ITEM_LOAD`). An adapter that wants both a page and a JSON request still fits because the probe and ID3 header are one request.
+- Retries allowed by 2.3 are extra, but total attempts ≤ 7 (`MAX_ATTEMPTS_PER_ITEM_LOAD`).
+- Expired signed URL (403 on the probe of a URL with `expiresAt`): re-run `resolve()` **once**, bypassing the cache for that page. A second 403 is terminal.
+- Starting a new load aborts the previous session's in-flight requests (`AbortController`) before anything else.
+
+### 2.5 Media probe = ID3 header (one request)
+
+`probe.ts` sends `GET mediaUrl` with `Range: bytes=0-9` and the source headers. From that one response it gets:
+
+- status (403/404/429 before playback starts — AVPlayer hides these),
+- `Content-Type` (must be `audio/*` or `application/octet-stream`; otherwise `NotAudioError`),
+- total length from `Content-Range` (used in the chapter cache key),
+- the 10-byte ID3 header (`ID3`, version, syncsafe size) → passed to `chapters/fetchTag.ts`.
+
+If the tag size > 4 MB, skip chapters ("Full track") instead of downloading it.
+
+### 2.6 Headers (`headers.ts`)
+
+- Default UA: `Onsei/<app version> (iOS; personal audio player)`. A source may store one fixed custom UA string; it is never changed automatically.
+- The **same** UA, `Referer` and (if any) `Cookie` are passed to RNTP so the native stream looks like the same client.
+- `Cookie` is attached only to hosts in the adapter's `cookieHosts` list (default: the source's base host). Never to other hosts.
+- No other fingerprint headers are invented.
+
+### 2.7 Caches
+
+| Cache | Storage | Key | Lifetime |
+| --- | --- | --- | --- |
+| Resolved item / page | memory + AsyncStorage `onsei:net:cache`, LRU 200 | page URL | `pageCacheTtlMs` or `expiresAt`, whichever is sooner |
+| Validators (ETag, Last-Modified) | same entry | — | used only on revalidation after TTL |
+| Chapters | AsyncStorage via `store/library.ts` | `mediaUrl (without query) + total length` | forever |
+
+Errors are never cached, except 404/410 which mark the library item as gone.
+
+### 2.8 Budget (`budget.ts`)
+
+- Per host, persisted at `onsei:net:budget` as `{ [host]: { day: 'YYYY-MM-DD', count } }`; resets at local midnight.
+- Counts **every request sent** through `client.ts`: retries, probes, ID3 reads and 304s included. Cache hits do not count.
+- Limit = `min(merged policy, user setting)`. On hit: `BudgetExceededError` with the reset time, shown in the banner.
+
+### 2.9 Things outside `src/net/` that still touch the network
+
+| Thing | Precaution |
+| --- | --- |
+| AVPlayer audio stream (RNTP) | Only started by `loadItem.ts`, only after a successful probe, only if breaker closed. `TrackPlayer.reset()` before every `add`. One item in the queue, ever. |
+| Seeks (AVPlayer issues a Range request per seek) | All seek sources — scrubber, chapter tap, next/prev chapter, jump ±, lock-screen `RemoteSeek` — go through one `guardedSeek()` in `src/player/seek.ts`: ≤ 1 per second, trailing call wins. Scrubber seeks on release only. |
+| `PlaybackError` from RNTP | Never auto-reload in a loop. Only the Wi-Fi↔cellular handoff case: wait for NetInfo online + wake jitter, re-probe **once**, reload at saved position. Otherwise show the error. |
+| Sign-in WebView | Opened only by an explicit user tap, only for `needsWebLogin` adapters, never while that host's breaker is open, no injected automation scripts, closed as soon as the adapter's "signed in" cookie appears. |
+| App foreground / network regained | Wait 1–3 s random before any pending retry. Nothing is fetched just because the app woke up. |
+
+### 2.10 Dev network log
+
+`src/net/log.ts`: in-memory ring buffer (last 200 requests: time, host, method, Range, status, ms, retry/attempt #, item session id). Shown in Settings → "Network log" in dev builds only. Used to verify limits on a real device in M5/M6. No request/response bodies, no cookies logged.
+
+---
+
+## 3. Implementation plan
+
+Each step lists what to build and how to know it's done. Do them in order.
+
+### M1 — Player shell (no network at all)
+
+Goal: dev build on a real iPhone plays audio in the background with lock-screen controls. **M1 makes zero network requests**: the test MP3 is bundled.
+
+1.1 `git init`. Scaffold Expo (TypeScript template) into this folder without touching `onsei.md` / `CLAUDE.md`. Add `.gitignore` (`node_modules`, `ios/`, `android/`, `.expo/`, `*.ipa`).
+1.2 Install exactly: `react-native-track-player` (pinned v4.x), `expo-router`, `expo-dev-client`, `@react-native-async-storage/async-storage`, `expo-secure-store`, `@react-native-community/netinfo`, `@shopify/flash-list`. Dev: `jest`, `jest-expo`, `@types/jest`, ESLint + `@typescript-eslint`. (WebView and cookies are installed at M5 only if the chosen site needs sign-in.)
+1.3 `package.json`: `"main": "index.js"`; scripts from §1. `tsconfig.json` strict. `index.js` exactly as in `onsei.md` (register playback service, then `expo-router/entry`).
+1.4 `app.json`: name `Onsei`, slug `onsei`, `ios.bundleIdentifier`, `ios.infoPlist.UIBackgroundModes: ["audio"]`, new architecture enabled (SDK default).
+1.5 `src/player/setup.ts` (`setupPlayer` once, `updateOptions` with capabilities from spec, jump 30 s / 15 s), `src/player/service.ts` (remote events; duck handling per spec; no auto-resume after route change). `app/_layout.tsx` calls `setupPlayer()` once. A temporary screen plays a bundled public-domain clip from `assets/test/` (generate a short silent/tone MP3 locally with ffmpeg — don't download one).
+1.6 Build to device. Windows can't run Xcode, so one of:
+   - **Paid Apple account:** `eas device:create`, `eas build -p ios --profile development`. Works entirely from Windows. **(default if the user has the account)**
+   - **Free Apple ID:** needs a Mac (own/borrowed) for `npx expo prebuild -p ios` + Xcode run, re-signed weekly (Sideloadly works from Windows for re-signing an existing `.ipa`).
+   Ask the user which they have before this step.
+1.7 Verify RNTP works on the New Architecture with the pinned version. If not, find the newest RNTP version that does and pin it; record the result in the Decisions log.
+
+**Done when:** on device — plays, keeps playing locked for 5+ min, lock-screen play/pause/jump work, phone call pauses and doesn't auto-resume when `permanent`, headphone unplug stays paused. `npm run check` passes.
+
+### M2 — Network layer (the rate-limit core)
+
+Goal: `src/net/` complete and fully unit-tested with a mocked `fetch` and fake timers. Still no live requests anywhere.
+
+2.1 **ESLint boundaries** (`eslint.config.js`):
+   - `no-restricted-globals`: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` — error everywhere except `src/net/client.ts`.
+   - `no-restricted-imports`: `axios`, `ky`, `node-fetch`, `cross-fetch`, `superagent` — everywhere.
+   - `no-restricted-imports` of `src/adapters/*` from `app/**` (screens go through the store).
+   - `no-restricted-imports` of `react`, `react-native`, `react-native-track-player` from `src/chapters/**` and `src/net/**`.
+   - `no-restricted-syntax` for `TrackPlayer.add|load|setQueue|reset|seekTo` outside `src/player/loadItem.ts` and `src/player/seek.ts`.
+   Add a test file that intentionally violates each rule and assert `eslint` reports it (or a lint fixture checked in CI script).
+2.2 `src/errors.ts`: `OfflineError`, `CellularDisabledError`, `CircuitOpenError{host, reopensAt}`, `BudgetExceededError{host, resetsAt}`, `TooManyRequestsForItemError`, `ThrottledError{retryAt}`, `ForbiddenError`, `GoneError`, `ServerError`, `NetworkError`, `NotAudioError`, `HttpError{status}`, `ParseError`, `AbortedError`. All extend `AppError` with a `kind` discriminator.
+2.3 `src/net/defaults.ts` + `policy.ts` (`mergePolicy`, `effectiveBudget`).
+2.4 `src/net/persist.ts`: tiny typed wrapper over AsyncStorage with in-memory mirror, write-through, load once at startup (`await net.init()` in `_layout.tsx` before any request is allowed; requests before init wait for it).
+2.5 `limiter.ts`: per-host promise-chain queue. `schedule(host, policy, signal)` resolves when `now ≥ lastFinishedAt + minInterval + jitter` and no other request to that host is running. Abort removes the waiter without affecting others. Inject `now()` and `random()` for tests.
+2.6 `backoff.ts`: per-host counters + breaker per §2.3, `parseRetryAfter()` (seconds and HTTP-date), persisted.
+2.7 `budget.ts` per §2.8. `cache.ts` per §2.7 (LRU, TTL, `expiresAt`, validators). `headers.ts` per §2.6. `log.ts` per §2.10.
+2.8 `client.ts`: `createNetClient(deps)` implementing the §2.2 pipeline, with `get(url, { headers, range, session, signal, cache })`. Dependencies (fetch, netinfo, clock, random, storage) injected so tests control them. `LoadSession` type with counters and its own `AbortController`. `probe.ts` per §2.5. Wake-jitter hook listening to `AppState` + NetInfo.
+2.9 **Jest setup** (`jest.setup.ts`): replace global `fetch` with a function that throws `"Live network access in tests is forbidden"`. Tests pass their own mock into `createNetClient`.
+2.10 **Required tests** (all with fake timers):
+   - Two requests same host → second starts ≥ 2000 ms after first ends; jitter within 0–500.
+   - Different hosts run independently; same host never has 2 in flight.
+   - 5 parallel identical GETs → 1 fetch call.
+   - Cache hit → 0 fetch calls; expired TTL → conditional request with `If-None-Match`; 304 → cached body.
+   - 429 with `Retry-After: 10` → waits exactly 10 s. 429×4 without header → waits 30/60/120 s then `CircuitOpenError`, and a 5th call (even a "user retry") sends nothing.
+   - `Retry-After: 3600` → breaker open 60 min, no waiting.
+   - 503 → one retry at 5 s; 503 again → breaker.
+   - 401/403/404/410 → exactly 1 fetch call.
+   - Network error online → one retry at 3 s; offline → no request at all.
+   - Budget: 200th request ok, 201st rejected without fetch; resets next local day; user limit 50 honored; retries count.
+   - Item session: 5th first-attempt rejected; 8th attempt rejected.
+   - Breaker and budget survive "restart" (new client from same storage).
+   - Range request answered with 200 → body aborted, flagged no-range.
+   - Abort session → in-flight aborted, queued waiters dropped, limiter still spaced for the next request.
+   - Breaker opening while a request waits in the queue → that request is not sent.
+   - `mergePolicy` can't loosen any default.
+
+**Done when:** all tests above pass, coverage of `src/net/` ≥ 90 % lines, `npm run check` passes, and `grep -r "fetch(" src app` finds only `src/net/client.ts`.
+
+### M3 — Chapters
+
+3.1 First check whether the current `music-metadata` release parses `CHAP`/`CTOC` and runs in React Native/Hermes **from a `Uint8Array` you supply** (it must not do its own fetching). If yes, wrap it in `id3.ts`; if no, write the parser. Record the result in the Decisions log.
+3.2 Fixtures: generate locally with ffmpeg (`-id3v2_version 3` and `4`, with an ffmetadata chapters file) — v2.3 with chapters, v2.4 with chapters, UTF-16 titles, a file with no tag, a truncated/malformed tag. Save only the tag bytes as `.bin` in `src/chapters/__tests__/fixtures/`. Add the generating script to `scripts/make-fixtures.*` so they're reproducible. No downloaded files.
+3.3 `id3.ts`: per spec (syncsafe sizes v2.4, plain 32-bit v2.3, unsynchronisation flag, extended header skip, all 4 text encodings, CHAP + TIT2 sub-frame, CTOC order). Never throws past its boundary — returns `{ chapters: [], warning }` on malformed input.
+3.4 `fetchTag.ts`: takes the 10-byte header from the probe, sends one `Range: bytes=10-<9+size>` via `net.get` with the item session. Skips if size > 4 MB or no `ID3`.
+3.5 `normalize.ts`: sort, dedupe equal starts, clamp to duration, drop zero-length, empty → one "Full track".
+3.6 `useChapterNav.ts`, `src/player/seek.ts` (`guardedSeek`, §2.9), `ChapterList.tsx` (FlashList, tap → `guardedSeek`), lock-screen next/prev → chapter jumps via `guardedSeek`.
+
+**Done when:** fixture tests pass for every file in 3.2; tapping chapters 10× fast results in ≤ 1 seek/second (unit test on `guardedSeek` with fake timers); `npm run check` passes.
+
+### M4 — Library + generic adapter (first real requests, direct MP3 only)
+
+4.1 `src/types.ts` (`Source`, `Item`, `Chapter`), `src/adapters/types.ts` exactly as spec plus `cookieHosts?: string[]`.
+4.2 `src/adapters/generic`: matches URLs whose path ends in `.mp3` (or the user marks as direct). `resolve()` makes **no** request — returns `{ title: filename, mediaUrl: url }`. The probe does the checking.
+4.3 `registry.ts` (generic last) + policy-strictness test.
+4.4 `store/settings.ts` (cellular off by default, per-source budget, both persisted), `store/sources.ts` (cookies only in SecureStore), `store/library.ts` (creates `LoadSession`, calls adapter via the net client, caches resolved items and chapters, marks gone items).
+4.5 `src/player/loadItem.ts`: abort previous session → check breaker/cellular → (resolve) → probe → chapters (cache → adapter → ID3) → `TrackPlayer.reset()` → `add({ url, headers, title })` → `guardedSeek(resume)` → `play()`. Expired signed URL → re-resolve once (§2.4). `resume.ts`: save every 15 s and on pause/background.
+4.6 Screens: library (paste box + list), player (transport, scrubber seeks on release, chapter list), settings (cellular toggle, budget per source with min 20, clear cookies, reset breakers with confirm, dev network log). `ErrorBanner.tsx` maps every `AppError.kind` to a plain message, including breaker countdown, budget reset time, and retry countdown with Cancel.
+4.7 Test against one public-domain MP3 host the user picks (e.g. a file they host themselves). Watch the dev network log.
+
+**Done when:** paste → play → resume works on device; network log for one fresh item shows ≤ 2 requests (probe + tag) spaced ≥ 2 s; reopening the same item shows 0 metadata requests (chapters cached) and 1 probe; every row of the spec's errors table has a banner; `npm run check` passes.
+
+### M5 — First site adapter (blocked until the user names the site)
+
+5.0 **Ask the user which site.** Before writing code, the user confirms: the site's terms allow personal streaming, they have the right to the content, and what `robots.txt` / published limits say (the user reads these; Claude does not fetch them). If the site needs sign-in, install `react-native-webview` and `@react-native-cookies/cookies` now and rebuild.
+5.1 Copy `_template/` → `src/adapters/<site>/`. The user saves 1–2 real pages into `__tests__/fixtures/` from their browser.
+5.2 Write `parse.ts` until `parse.test.ts` passes. **Zero live requests during parser development.** Layout mismatch → throw `ParseError`.
+5.3 `policy.ts`: defaults, or stricter if the site states limits. If unsure, use `minIntervalMs: 5000`, `dailyBudget: 100`.
+5.4 `index.ts`: `resolve()` = 1 page request (+ optionally 1 JSON) through `ctx.net`, with the session. `cookieHosts` set explicitly.
+5.5 Register above `generic`. First live test on device: open **one** item, read the network log, confirm counts/spacing, then stop and review with the user before more.
+
+**Done when:** one item plays from the site; network log shows ≤ 4 first attempts per load, ≥ min interval between them; a forced 403 offers sign-in exactly once; a forced parse failure shows "adapter needs an update" with no retry.
+
+### M6 — Hardening (real device)
+
+6.1 Wi-Fi ↔ cellular handoff mid-listen → one re-probe, resume at saved position (check log: exactly one).
+6.2 Airplane mode → pause, Retry button, zero requests while offline; reconnect → 1–3 s delay before anything.
+6.3 Captive portal (or simulate with a URL returning HTML) → "Sign in to this Wi-Fi network first".
+6.4 Background 10+ minutes locked; interruptions (call, Siri, alarm).
+6.5 Mash play / retry 20× on a host with an open breaker → log shows zero requests.
+6.6 Kill and relaunch during an open breaker → still open with correct countdown.
+6.7 Document the re-sign routine in `README.md` (7-day free path or EAS path).
+
+**Done when:** every item above verified on device and noted in `README.md`.
+
+---
+
+## 4. Decisions log
+
+Decisions made to fill gaps or resolve conflicts in `onsei.md`. Change only with the user's agreement.
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| D1 | Probe and ID3 header merged into one `Range: bytes=0-9` request | Spec allows page + optional JSON + probe + header + tag = 5, but caps at 4. Merging fixes it and saves a request. |
+| D2 | Min interval measured from end of previous request, not start | Stricter; slow responses can't produce back-to-back requests. |
+| D3 | Breaker, backoff counters, budget and page cache persisted | Otherwise force-quitting the app resets every protection. |
+| D4 | Budget counts every sent request incl. retries, probes, 304s | It measures load on the server, not "successful" work. |
+| D5 | Per-item cap: 4 first attempts, 7 total attempts | Keeps the spec's 4 while allowing the retries its own table requires. |
+| D6 | 4th consecutive 429 opens breaker; `Retry-After` > 5 min opens breaker instead of waiting | Spec's 30/60/120 ladder; long waits shouldn't hold a load open. |
+| D7 | 200 to a Range request → abort body immediately | Without this a server ignoring Range would make the app download a whole multi-hour MP3. |
+| D8 | ID3 tag > 4 MB → skip chapters | Prevents a huge read caused by embedded artwork or a bogus size. |
+| D9 | `guardedSeek` covers every seek source, not only the scrubber | Each AVPlayer seek is a Range request; lock-screen and chapter taps are seeks too. |
+| D10 | `pageCacheTtlMs` merges with `max` ("stricter" = fewer requests); short-lived signed URLs use `expiresAt` | Keeps "adapters can only tighten" meaningful for caching. |
+| D11 | M1 uses a bundled, locally generated MP3 | Spec says no request reaches a real site before M2's limits exist. |
+| D12 | Chapter fixtures generated locally with ffmpeg | Reproducible, no downloads, still real ID3 bytes. |
+| D13 | Default UA `Onsei/<ver> (iOS; personal audio player)`; same UA passed to RNTP | Honest, stable, and consistent between metadata and stream. |
+| D14 | Unknown-site fallback policy at M5: 5 s interval, 100/day | If the site publishes nothing, be more conservative than the generic default. |
+| D15 | Request timeout 15 s; offline → no request is attempted | Avoids hung requests and retry storms on bad connections. |
+| D16 | Repo root = app root (no `audio-player/` subfolder) | The folder already exists for this project; one less level. |
+| D17 | Dev-only network log in Settings | The only practical way to verify the limits on a real device. |
+| D18 | WebView/cookies libraries installed only at M5, only if the site needs sign-in | Avoids an unneeded native dependency and rebuild. |
+| D19 | Own ID3 parser instead of `music-metadata` | `music-metadata` is Node/stream-oriented ESM; ~200 lines of TS is simpler and fully testable. CTOC skipped: sorting CHAP by start gives the order. |
+| D20 | Kept simple: one stack (Library → Player, Settings), no tabs, no Sources screen until a site adapter exists | User asked for a very simple app. |
+| D21 | Theme: black and grey only (`src/theme.ts`) | User request. |
+| D22 | ID3 fixtures generated with Python `mutagen` (`scripts/make_fixtures.py`), not ffmpeg | ffmpeg isn't installed; mutagen is an independent ID3 writer, so the parser isn't tested against itself. |
+| D23 | ESLint installed with `--legacy-peer-deps` | Unrelated `react-dom` peer conflict in Expo SDK 58; dev-only. |
+| D24 | M1 test MP3 not bundled; first audio is a direct link pasted in the app (through the net layer) | The net layer already exists, so the "no request before limits" goal is met without a bundled file. |

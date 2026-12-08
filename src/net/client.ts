@@ -1,0 +1,326 @@
+// THE ONLY FILE ALLOWED TO CALL fetch(). Every request in the app goes through request() below.
+// Pipeline (CLAUDE.md §2.2): dedupe → cache → connectivity → breaker → budget → item limit →
+// limiter → re-check breaker → send → classify → record.
+
+import {
+  AppError,
+  aborted,
+  budgetExceeded,
+  cellularDisabled,
+  circuitOpen,
+  forbidden,
+  gone,
+  httpError,
+  itemLimit,
+  networkError,
+  offline,
+} from '../errors';
+import { Backoff, parseRetryAfter } from './backoff';
+import { Budget, nextLocalMidnight } from './budget';
+import { PageCache } from './cache';
+import {
+  BUDGET_WARN_FRACTION,
+  MAX_ATTEMPTS_PER_ITEM_LOAD,
+  MAX_REQUESTS_PER_ITEM_LOAD,
+  Policy,
+  REQUEST_TIMEOUT_MS,
+  RETRY_NETWORK_MS,
+  WAKE_JITTER_MS,
+} from './defaults';
+import { Limiter } from './limiter';
+import { NetLog } from './log';
+import { KV } from './persist';
+import { effectiveBudget, mergePolicy } from './policy';
+import { linkedController, sleep } from './sleep';
+
+export interface Connectivity {
+  online: boolean;
+  cellular: boolean;
+}
+
+export interface NetDeps {
+  /** Defaults to the global fetch. Tests inject a mock. */
+  fetch?: typeof fetch;
+  kv: KV;
+  connectivity: () => Promise<Connectivity>;
+  allowCellular: () => boolean;
+  /** User's daily budget setting (undefined = policy default). */
+  userBudget: () => number | undefined;
+  random?: () => number;
+}
+
+export type NetEvent =
+  | { type: 'waiting'; host: string; until: number }
+  | { type: 'budgetWarning'; host: string; used: number; limit: number }
+  | { type: 'changed' };
+
+/** One "open this item" action. Counts its requests and can abort all of them at once. */
+export class LoadSession {
+  private static nextId = 1;
+  readonly id = LoadSession.nextId++;
+  readonly controller = new AbortController();
+  firstAttempts = 0;
+  attempts = 0;
+  get signal(): AbortSignal {
+    return this.controller.signal;
+  }
+  abort(): void {
+    this.controller.abort();
+  }
+}
+
+export interface GetOptions {
+  headers?: Record<string, string>;
+  /** Inclusive byte range. */
+  range?: [number, number];
+  session?: LoadSession;
+  signal?: AbortSignal;
+  /** Cache this text response (pages / JSON). */
+  cache?: boolean;
+  /** Skip a fresh cache entry (re-resolve of an expired signed URL). */
+  bypassCache?: boolean;
+  /** Return the body as bytes instead of text. */
+  bytes?: boolean;
+  policy?: Partial<Policy>;
+}
+
+export interface NetResponse {
+  status: number;
+  url: string;
+  header(name: string): string | null;
+  text?: string;
+  bytes?: Uint8Array;
+  fromCache: boolean;
+  /** Sent a Range header but the server answered 200; the body was NOT downloaded. */
+  rangeIgnored: boolean;
+}
+
+export interface NetClient {
+  get(url: string, opts?: GetOptions): Promise<NetResponse>;
+}
+
+export function hostOf(url: string): string {
+  return new URL(url).hostname.toLowerCase();
+}
+
+export function createNetClient(deps: NetDeps) {
+  const random = deps.random ?? Math.random;
+  const doFetch: typeof fetch = deps.fetch ?? ((input, init) => fetch(input, init));
+  const backoff = new Backoff(deps.kv);
+  const budget = new Budget(deps.kv);
+  const cache = new PageCache(deps.kv);
+  const limiter = new Limiter(random);
+  const log = new NetLog();
+  const inflight = new Map<string, Promise<NetResponse>>();
+  const listeners = new Set<(e: NetEvent) => void>();
+  let wakeUntil = 0;
+
+  const ready = Promise.all([backoff.load(), budget.load(), cache.load()]).then(
+    () => undefined,
+  );
+
+  const emit = (e: NetEvent) => listeners.forEach((l) => l(e));
+
+  async function get(url: string, opts: GetOptions = {}): Promise<NetResponse> {
+    await ready;
+    const rangeStr = opts.range ? `bytes=${opts.range[0]}-${opts.range[1]}` : '';
+    const key = `GET ${url} ${rangeStr}`;
+    const existing = inflight.get(key);
+    if (existing) return existing;
+    const p = doGet(url, rangeStr, opts).finally(() => inflight.delete(key));
+    inflight.set(key, p);
+    return p;
+  }
+
+  async function doGet(url: string, rangeStr: string, opts: GetOptions): Promise<NetResponse> {
+    const host = hostOf(url);
+    const policy = mergePolicy(opts.policy);
+    const session = opts.session;
+    const signal = linkedController(session?.signal, opts.signal).signal;
+    const path = new URL(url).pathname;
+
+    // Cache
+    if (opts.cache && !opts.bypassCache) {
+      const c = cache.fresh(url);
+      if (c) return cachedResponse(c);
+    }
+
+    // Item first-attempt limit
+    if (session) {
+      if (session.firstAttempts >= MAX_REQUESTS_PER_ITEM_LOAD) throw itemLimit();
+      session.firstAttempts += 1;
+    }
+
+    let attempt = 0;
+    let networkRetried = false;
+
+    for (;;) {
+      if (signal.aborted) throw aborted();
+      attempt += 1;
+
+      // Connectivity
+      const conn = await deps.connectivity();
+      if (!conn.online) throw offline();
+      if (conn.cellular && !deps.allowCellular()) throw cellularDisabled();
+
+      // Breaker
+      const open = backoff.openUntil(host);
+      if (open) {
+        log.add({ at: Date.now(), host, method: 'GET', path, range: rangeStr, status: 'blocked', ms: 0, attempt, session: session?.id });
+        throw circuitOpen(host, open);
+      }
+
+      // Budget
+      const limit = effectiveBudget(policy, deps.userBudget());
+      const used = budget.used(host);
+      if (used >= limit) throw budgetExceeded(host, nextLocalMidnight());
+
+      // Item total-attempt ceiling
+      if (session) {
+        if (session.attempts >= MAX_ATTEMPTS_PER_ITEM_LOAD) throw itemLimit();
+        session.attempts += 1;
+      }
+
+      // Wake jitter (after foreground / network regained)
+      if (wakeUntil > Date.now()) await sleep(wakeUntil - Date.now(), signal);
+
+      const started = Date.now();
+      let res: Response;
+      let rangeIgnored = false;
+      let body: { text?: string; bytes?: Uint8Array } = {};
+      const reqController = linkedController(signal);
+      try {
+        res = await limiter.run(host, policy.minIntervalMs, policy.jitterMs, signal, async () => {
+          const reopen = backoff.openUntil(host);
+          if (reopen) throw circuitOpen(host, reopen);
+          const count = budget.increment(host);
+          if (count >= limit * BUDGET_WARN_FRACTION) emit({ type: 'budgetWarning', host, used: count, limit });
+
+          const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+          if (rangeStr) headers.Range = rangeStr;
+          const stale = opts.cache ? cache.peek(url) : undefined;
+          if (stale?.etag) headers['If-None-Match'] = stale.etag;
+          if (stale?.lastModified) headers['If-Modified-Since'] = stale.lastModified;
+
+          const timeout = setTimeout(() => reqController.abort(), REQUEST_TIMEOUT_MS);
+          try {
+            const r = await doFetch(url, { method: 'GET', headers, signal: reqController.signal });
+            if (rangeStr && r.status === 200) {
+              // Server ignored Range: never download a whole MP3. Drop the body now.
+              rangeIgnored = true;
+              reqController.abort();
+            } else if (r.status === 200 || r.status === 206) {
+              body = opts.bytes
+                ? { bytes: new Uint8Array(await r.arrayBuffer()) }
+                : { text: await r.text() };
+            }
+            return r;
+          } finally {
+            clearTimeout(timeout);
+          }
+        });
+      } catch (e) {
+        // Our own errors (breaker opened while queued, caller abort) pass straight through.
+        if (e instanceof AppError) throw e;
+        if (signal.aborted) {
+          log.add({ at: started, host, method: 'GET', path, range: rangeStr, status: 'aborted', ms: Date.now() - started, attempt, session: session?.id });
+          throw aborted();
+        }
+        log.add({ at: started, host, method: 'GET', path, range: rangeStr, status: 'error', ms: Date.now() - started, attempt, session: session?.id });
+        const now = await deps.connectivity();
+        if (!networkRetried && now.online) {
+          networkRetried = true;
+          await sleep(RETRY_NETWORK_MS, signal);
+          continue;
+        }
+        throw networkError(host);
+      }
+
+      const status = res.status;
+      log.add({ at: started, host, method: 'GET', path, range: rangeStr, status, ms: Date.now() - started, attempt, session: session?.id });
+      const header = (n: string) => res.headers.get(n);
+
+      if (status === 200 || status === 206) {
+        backoff.onSuccess(host);
+        if (opts.cache && body.text != null) {
+          cache.put({
+            url,
+            status,
+            contentType: header('content-type'),
+            text: body.text,
+            etag: header('etag'),
+            lastModified: header('last-modified'),
+            freshUntil: Date.now() + policy.pageCacheTtlMs,
+          });
+        }
+        emit({ type: 'changed' });
+        return { status, url, header, ...body, fromCache: false, rangeIgnored };
+      }
+
+      if (status === 304) {
+        backoff.onSuccess(host);
+        const c = cache.peek(url);
+        if (c) {
+          cache.refresh(url, Date.now() + policy.pageCacheTtlMs);
+          return cachedResponse(c);
+        }
+        throw httpError(host, status);
+      }
+
+      if (status === 401 || status === 403) throw forbidden(host, status);
+      if (status === 404 || status === 410) {
+        cache.delete(url);
+        throw gone(host, status);
+      }
+
+      if (status === 429 || (status >= 500 && status <= 504)) {
+        const ra = parseRetryAfter(header('retry-after'));
+        const d = status === 429 ? backoff.on429(host, ra) : backoff.on5xx(host, ra);
+        emit({ type: 'changed' });
+        if (d.action === 'open') throw circuitOpen(host, d.until);
+        emit({ type: 'waiting', host, until: Date.now() + d.ms });
+        await sleep(d.ms, signal);
+        continue;
+      }
+
+      throw httpError(host, status);
+    }
+  }
+
+  function cachedResponse(c: { url: string; status: number; text: string; contentType: string | null }): NetResponse {
+    return {
+      status: c.status,
+      url: c.url,
+      header: (n) => (n.toLowerCase() === 'content-type' ? c.contentType : null),
+      text: c.text,
+      fromCache: true,
+      rangeIgnored: false,
+    };
+  }
+
+  return {
+    ready,
+    get,
+    log,
+    backoff,
+    budget,
+    /** Call when the app comes to the foreground or the network returns. */
+    noteWake() {
+      const [lo, hi] = WAKE_JITTER_MS;
+      wakeUntil = Date.now() + lo + Math.floor(random() * (hi - lo));
+    },
+    resetBreakers() {
+      backoff.resetAll();
+      this.noteWake();
+      emit({ type: 'changed' });
+    },
+    subscribe(l: (e: NetEvent) => void) {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+  };
+}
+
+export type Net = ReturnType<typeof createNetClient>;

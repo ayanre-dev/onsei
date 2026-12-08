@@ -1,0 +1,44 @@
+import { useSyncExternalStore } from 'react';
+import type { AppError } from '../errors';
+import type { Chapter } from '../types';
+
+/** What the player is doing right now (not persisted). */
+export interface NowPlaying {
+  itemId: string | null;
+  chapters: Chapter[];
+  duration: number;
+  position: number;
+  loading: boolean;
+  error: AppError | null;
+  /** "Server asked to slow down — retrying at …" */
+  waitingUntil: number | null;
+}
+
+let state: NowPlaying = {
+  itemId: null,
+  chapters: [],
+  duration: 0,
+  position: 0,
+  loading: false,
+  error: null,
+  waitingUntil: null,
+};
+const listeners = new Set<() => void>();
+
+export const player = {
+  get: () => state,
+  set(p: Partial<NowPlaying>) {
+    state = { ...state, ...p };
+    listeners.forEach((l) => l());
+  },
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  },
+};
+
+export function usePlayer<R>(select: (s: NowPlaying) => R): R {
+  return useSyncExternalStore(player.subscribe, () => select(player.get()));
+}
