@@ -26,7 +26,7 @@ If a task seems to require breaking one of these, stop and ask the user instead.
 
 - **Done in code, verified on Windows** (`npm run check` green, 45 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`).
 - **Not yet verified on a device:** everything in M1's and M4's "Done when" lists that needs an iPhone (background audio, lock screen, interruptions, RNTP 4.1.2 on the New Architecture with RN 0.88). Needs a dev build: see M1.6.
-- **Not started:** M5 (site chosen: japaneseasmr.com; waiting on the user's checks in 5.0), M6.
+- **Not started:** M5 (site chosen: japaneseasmr.com; native catalog design (D27, D30–D32); waiting on the user's checks and fixtures in 5.0), M6.
 - Bundle ID in `app.json` is still the placeholder `com.yourname.onsei`.
 
 ---
@@ -195,7 +195,8 @@ Errors are never cached, except 404/410 which mark the library item as gone.
 | AVPlayer audio stream (RNTP) | Only started by `loadItem.ts`, only after a successful probe, only if breaker closed. `TrackPlayer.reset()` before every `add`. One item in the queue, ever. |
 | Seeks (AVPlayer issues a Range request per seek) | All seek sources — scrubber, chapter tap, next/prev chapter, jump ±, lock-screen `RemoteSeek` — go through one `guardedSeek()` in `src/player/seek.ts`: ≤ 1 per second, trailing call wins. Scrubber seeks on release only. |
 | `PlaybackError` from RNTP | Never auto-reload in a loop. Only the Wi-Fi↔cellular handoff case: wait for NetInfo online + wake jitter, re-probe **once**, reload at saved position. Otherwise show the error. |
-| Site browser (WebView, M5) | Opened only by a user tap, never while the site's breaker is open or its budget is used up; each opening counts 1 against the site's daily budget and is written to the network log. Top-frame navigation only to the site and Cloudflare's challenge; no pop-ups; no app-scheme links; media needs a user tap. The only injected script is read-only, runs when the user taps "Use this audio", and posts back the page HTML plus loaded media URLs. Closed right after capture. |
+| Site WebView (M5) | Pages are fetched **by the WebView** (the browser that passed Cloudflare), wrapped as the `fetch` of a second `NetClient`, so the limiter, budget, breaker and log all apply. One page per user action (open a menu entry, scroll to the end, open an item, search); no prefetch, no crawling. A Cloudflare challenge is never handled in code: the WebView is shown and the user solves it. Top-frame navigation only to the site + `challenges.cloudflare.com`; no pop-ups; no app-scheme links; media needs a user tap. |
+| Thumbnails | `expo-image` with disk cache, `Referer` set. Only rows on screen load (FlashList); nothing is prefetched. Not counted in the page budget (a browser loads them the same way), but every listing page is. |
 | App foreground / network regained | Wait 1–3 s random before any pending retry. Nothing is fetched just because the app woke up. |
 
 ### 2.10 Dev network log
@@ -287,31 +288,44 @@ Goal: `src/net/` complete and fully unit-tested with a mocked `fetch` and fake t
 
 **Done when:** paste → play → resume works on device; network log for one fresh item shows ≤ 2 requests (probe + tag) spaced ≥ 2 s; reopening the same item shows 0 metadata requests (chapters cached) and 1 probe; every row of the spec's errors table has a banner; `npm run check` passes.
 
-### M5 — japaneseasmr.com adapter (in-app browser capture)
+### M5 — japaneseasmr.com: native catalog backed by the site's own browser
 
-The site is behind Cloudflare, so the app never fetches its pages from `src/net/`. The **user** opens the page in an in-app browser (a real WKWebView), passes the Cloudflare check by hand, and taps "Use this audio". A read-only script returns what the page already loaded; parsing happens in TypeScript. Only the audio file (probe + ID3 tag) goes through `src/net/`.
+Goal: browse the site as **native screens** (menu, lists of items with thumbnails, search, item page) and play items in the native player. The site is behind Cloudflare, so the app's own native requests can't load its pages. A hidden `WebView` that **the user** got through Cloudflare loads each page instead, and the HTML is parsed in TypeScript.
 
-5.0 **Blocking checks — the user does these in their own browser and reports back (Claude does not visit the site):**
-   a. Terms / `robots.txt`: does the site allow personal listening this way? Any stated limits?
-   b. DevTools → Network → filter "media" → press play. Copy the audio URL. Note its host.
-   c. Paste that URL into a **private window**. Does it play without a Cloudflare check?
-      - **Yes** → continue with this milestone as written.
-      - **No** (audio is behind the check too) → stop. The compliant option is playing inside the site's own player in the WebView (no lock-screen chapters). Ask the user before building that instead.
-   d. Are chapters shown on the page with timestamps? Save the page (File → Save Page As, "HTML only") for 2 different items into `src/adapters/japaneseasmr/__tests__/fixtures/`, plus the audio URL from (b) for each in a `urls.txt`.
-5.1 `npx expo install react-native-webview`, rebuild the dev client. (`@react-native-cookies/cookies` is **not** installed: no cookie copying.)
-5.2 `src/adapters/japaneseasmr/parse.ts`: `parsePage(html: string, mediaUrls: string[], pageUrl: string) → { title, mediaUrl, chapters? }`. Pure function, tested against the fixtures. Pick the audio URL from the `<audio>`/`<source>` element or the captured media URLs (prefer `.mp3`, same order as page). Chapters from the page if listed; else leave empty so the ID3 path runs. Anything unexpected → `ParseError` ("This site changed; adapter needs an update"), no retry.
-5.3 `policy.ts`: `minIntervalMs: 5000`, `dailyBudget: 100` (D14), unless 5.0a says stricter.
-5.4 `index.ts`: `matches` = host `japaneseasmr.com` or `www.japaneseasmr.com`; `captureInBrowser: true` (new optional `SiteAdapter` field, replaces `resolve()` for this site; `resolve()` throws `ParseError("Open this item in the site browser")`); `headers()` = `{ Referer: 'https://japaneseasmr.com/' }`; `allowedHosts` for navigation = the two site hosts + `challenges.cloudflare.com`.
-5.5 `app/browse.tsx` (site browser screen):
-   - `react-native-webview` with `javaScriptCanOpenWindowsAutomatically={false}`, no `onOpenWindow` (pop-ups do nothing), `mediaPlaybackRequiresUserAction`, `allowsInlineMediaPlayback`.
-   - `onShouldStartLoadWithRequest`: allow subframes; for top-frame requests allow only `https:` URLs whose host is in `allowedHosts`; refuse everything else silently (ad redirects, `itms-apps:`, other schemes). Never hand a URL to Safari.
-   - Header button "Use this audio" → `injectJavaScript` of the read-only capture script: posts `{ html: document.documentElement.outerHTML, media: [audio/source srcs, performance.getEntriesByType('resource') names ending in audio extensions], url: location.href }`. No clicks, no form input, nothing touches the challenge.
-   - On message: `parsePage` → `addItem` with `mediaUrl` + chapters → close browser → open player. The normal load path then probes the audio through `src/net/` (1–2 requests).
-   - Breaker open / budget used up for the site → the Library's "Open site" button is disabled with the reason shown.
-5.6 Library: an "Open site" button (only when an adapter with `captureInBrowser` exists). Replaying a captured item uses the stored `mediaUrl`; if the probe gets 403/404/410, show "Link expired — open the page in the site browser again" (one button, no automatic reload).
-5.7 First live test on device: capture **one** item, play it, read the network log, then stop and review with the user before more.
+How requests flow:
+- **Pages** (menu, listings, search, item pages): `siteNet = createNetClient({ fetch: webviewFetch, … })`. `webviewFetch(url)` runs `fetch(url, { credentials: 'include' })` *inside* the WebView page and posts back `{ status, headers, text }`. Same limits as everything else: policy `minIntervalMs: 3000`, `dailyBudget: 200`, the breaker on 429/5xx, and the network log.
+- **Cloudflare challenge** (a 403/503 response with a `cf-mitigated: challenge` header or challenge HTML): `ChallengeError`. Never retried in code. The UI shows the WebView full screen on that URL with "Complete the check to continue". When the page loads normally, the WebView is hidden and the user's action is retried **once**.
+- **Thumbnails**: `expo-image` straight from the image host (see 5.0c), with the blur setting applied.
+- **Audio**: native player, after a probe through the main `net` client (see 5.0b).
+- **Never** copy cookies out of the WebView, never solve or automate the challenge, never prefetch pages or images that aren't on screen.
 
-**Done when:** one item captured and playing with lock-screen chapters; network log shows the browser opening (1) + probe + optional tag, spaced ≥ 5 s for the audio host; a pop-up and an off-site redirect are both refused; a fixture with the layout changed throws `ParseError`; `npm run check` passes.
+5.0 **Blocking checks. The user does these in their own browser and reports back; Claude does not visit the site.**
+   a. The site's terms and `robots.txt`: anything about personal use, apps, or limits?
+   b. Audio: DevTools → Network → "media" → press play → copy the URL → open it in a **private window**. Does it play without a Cloudflare check?
+   c. Thumbnail: right-click a thumbnail → open the image in a new tab → copy that URL → open it in a private window. Does it load without a check?
+   d. Save as "HTML only" into `src/adapters/japaneseasmr/__tests__/fixtures/`: `home.html`, `category-p1.html`, `category-p2.html`, `search.html`, `item-1.html`, `item-2.html`. Put the audio URL for each item in `urls.txt`.
+   - If (b) fails, stop: the audio can't play natively without bypassing the check. Ask the user (option: play inside the WebView, losing lock-screen chapters).
+   - If (c) fails, thumbnails go through `webviewFetch` as data URLs, only for rows on screen (slower; ask first).
+5.1 Install `react-native-webview`, `expo-image`, `@react-native-community/slider` (via `npx expo install`), then rebuild the dev client.
+5.2 Pure parsers in `src/adapters/japaneseasmr/parse.ts`, each tested against the fixtures:
+   - `parseMenu(html) → { label, url }[]`: the site's navigation menu / categories.
+   - `parseListing(html, pageUrl) → { items: { title, url, thumb? }[], nextPage?: string }`: used for categories, the home page and search.
+   - `parseItem(html, pageUrl) → { title, mediaUrl, thumb?, chapters? }`.
+   - Layout mismatch → `ParseError` ("This site changed; adapter needs an update"), no retry.
+5.3 `SiteAdapter` gets an optional `catalog` with those parsers, `homeUrl`, `searchUrl(q)`, `allowedHosts` (the site's hosts + `challenges.cloudflare.com`), and `headers()` = `{ Referer: 'https://japaneseasmr.com/' }`.
+5.4 `src/site/SiteWebView.tsx`: one WebView mounted once in the root layout, hidden (zero size) unless a challenge is showing. It provides `webviewFetch` (a request id → promise map over `postMessage`, 15 s timeout, one request at a time, which the limiter already guarantees). `onShouldStartLoadWithRequest` allows top-frame `https:` only to `allowedHosts`; pop-ups ignored (`javaScriptCanOpenWindowsAutomatically={false}`, no `onOpenWindow`); `mediaPlaybackRequiresUserAction`.
+5.5 Screens (tabs: **Browse**, **Library**, **Settings**):
+   - **Browse**: the site's menu as a horizontal row of chips at the top (plus a search field), and below it a 2-column grid of items (FlashList). Loads the next page only when the user reaches the end **and** the previous load has finished. Pull-to-refresh bypasses the cache. Listing pages are cached 30 min, item pages 6 h.
+   - **Item** (`app/item.tsx?url=`): thumbnail, title, chapters (from the page or ID3), Play, and Add to Library.
+   - States: loading skeleton, `ChallengeError` → the check screen, breaker/budget → the existing banner with countdown.
+5.6 **Thumbnail censor** (Settings → slider from 0 to 100 %, default 100 %, persisted):
+   - `src/components/Thumb.tsx`: one component used everywhere a thumbnail shows.
+   - 0 % = clear; 1–99 % = `blurRadius = round(pct / 100 × 40)` on `expo-image`; 100 % = no image at all, a grey tile with the title's first letter (the image isn't even downloaded).
+   - Long-press a thumbnail to peek at it clear for as long as you hold.
+   - Lock-screen / Now Playing artwork is sent only when the setting is 0 %.
+5.7 Live test on device: open Browse, scroll one category for 2 pages, open 1 item and play it. Read the network log, then stop and review with the user before going further.
+
+**Done when:** the menu, listings, search and item pages render natively from the fixtures in tests and live on the device; the network log shows one page per user action, ≥ 3 s apart, with no requests while idle; a challenge shows the check screen and nothing retries behind it; the censor slider works at 0 / 50 / 100 % and 100 % downloads no images; `npm run check` passes.
 
 ### M6 — Hardening (real device)
 
@@ -358,7 +372,10 @@ Decisions made to fill gaps or resolve conflicts in `onsei.md`. Change only with
 | D23 | ESLint installed with `--legacy-peer-deps` | Unrelated `react-dom` peer conflict in Expo SDK 58; dev-only. |
 | D25 | Site: `japaneseasmr.com`. Pages are opened by the user in a WKWebView; the app never fetches them from `src/net/` | The site is behind a Cloudflare bot check. A real browser with a person in it is the only non-evasive way through. |
 | D26 | No cookie copying from the WebView (no `@react-native-cookies/cookies`) | Reusing `cf_clearance` from native code would be bypassing the bot check. |
-| D27 | Capture script is read-only and user-triggered; parsing is a pure TS function over the page HTML | Keeps the WebView a browser, not an automation tool, and lets `parse.ts` be tested against saved pages. |
+| D27 | ~~Read-only capture script~~ replaced: pages are fetched by the WebView itself (`webviewFetch`) behind the normal limiter, one page per user action; parsing is pure TS over the HTML | User wants native browsing, not a website in a frame. The request still comes from the real browser that a person got through Cloudflare, at the person's pace; no cookies leave it and nothing touches the check. |
 | D28 | Pop-ups and off-site redirects refused in the WebView; no ad blocking | Ads are only visible for the few seconds the browser is open. Ad blocking breaks sites and may break their terms. |
+| D30 | Page policy for the site: 3 s interval, 200/day; listings cached 30 min, items 6 h | Browsing needs page loads at human pace; 3 s is still stricter than the default 2 s. |
+| D31 | Thumbnail censor 0–100 %, default 100 %; 100 % doesn't download images; long-press to peek; artwork on the lock screen only at 0 % | User request (like the ThreadMaster app). Defaulting to hidden is the safe choice for a phone used in public. |
+| D32 | App becomes 3 tabs: Browse, Library, Settings | Browsing is now the main entry point; Library keeps saved items and resume positions. |
 | D29 | If the audio file itself is behind the Cloudflare check, don't work around it: fall back to the site's own player in the WebView (user decides) | Same rule as D26. |
 | D24 | M1 test MP3 not bundled; first audio is a direct link pasted in the app (through the net layer) | The net layer already exists, so the "no request before limits" goal is met without a bundled file. |
