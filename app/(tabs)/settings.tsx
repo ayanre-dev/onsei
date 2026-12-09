@@ -6,6 +6,7 @@ import { net } from '../../src/net';
 import { DEFAULT_POLICY, MIN_USER_BUDGET } from '../../src/net/defaults';
 import type { LogEntry } from '../../src/net/log';
 import { siteNet } from '../../src/site';
+import { clearSavedPages } from '../../src/store/catalog';
 import { useStore } from '../../src/store/createStore';
 import { settings } from '../../src/store/settings';
 import { c, pad, radius } from '../../src/theme';
@@ -52,6 +53,16 @@ export default function Settings() {
             net.resetBreakers();
             siteNet.resetBreakers();
           } },
+      ],
+    );
+
+  const clearPages = () =>
+    Alert.alert(
+      'Clear saved pages?',
+      'Pages you opened are loaded from the site again the next time you open them, and are no longer readable offline until then. Your library is kept.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Clear', style: 'destructive', onPress: clearSavedPages },
       ],
     );
 
@@ -134,6 +145,12 @@ export default function Settings() {
           <View style={{ flex: 1 }}>
             <Text style={s.label}>Clear image cache</Text>
             <Text style={s.hint}>iOS also clears it by itself when storage runs low</Text>
+          </View>
+        </Pressable>
+        <Pressable style={[s.row, { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth }]} onPress={clearPages}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>Clear saved pages</Text>
+            <Text style={s.hint}>If a page keeps showing an error, this makes the app load it fresh</Text>
           </View>
         </Pressable>
       </View>

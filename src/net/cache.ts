@@ -65,4 +65,9 @@ export class PageCache {
     delete this.store.value[url];
     this.store.save();
   }
+
+  clear(): void {
+    this.store.value = {};
+    this.store.save();
+  }
 }

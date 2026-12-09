@@ -9,6 +9,7 @@ import { SiteWebView } from '../src/site/SiteWebView';
 import { library } from '../src/store/library';
 import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
+import { purgeOldSavedPages } from '../src/store/catalog';
 import { c } from '../src/theme';
 
 /**
@@ -39,6 +40,8 @@ export default function RootLayout() {
     // Persisted rate-limit state (both clients) must be loaded before any request can be made.
     Promise.all([settings.load(), library.load(), tags.load(), net.ready, siteNet.ready, setupPlayer()])
       .catch((e) => console.warn('startup', e))
+      // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).
+      .then(() => purgeOldSavedPages())
       .finally(() => setReady(true));
   }, []);
 

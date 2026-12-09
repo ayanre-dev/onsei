@@ -1,5 +1,6 @@
 // What the Browse and Item screens call. One page request per user action, always via siteNet.
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry } from '../adapters/types';
 import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
@@ -54,6 +55,41 @@ export const thumbHeaders = (): Record<string, string> => ({
   ...(catalogAdapter?.headers?.() ?? {}),
 });
 
+/**
+ * Parse a page; if it can't be parsed, forget the saved copy so a bad copy can never stick (the
+ * next open loads the page again instead of failing from the cache for hours).
+ */
+function parsed<T>(url: string, p: { url: string }, parse: () => T): T {
+  try {
+    return parse();
+  } catch (e) {
+    siteNet.forget(url);
+    if (p.url !== url) siteNet.forget(p.url);
+    throw e;
+  }
+}
+
+/**
+ * Bump when a build may have saved pages that later builds can't read. The first launch of a build
+ * with a new number drops every saved page once (no request; pages load again as they're opened).
+ * 2: the 2026-12-09 build read pages before the site finished building them.
+ */
+const PAGE_CACHE_VERSION = '2';
+const PAGE_CACHE_VERSION_KEY = 'onsei:site:pageCacheVersion';
+
+export async function purgeOldSavedPages(): Promise<void> {
+  try {
+    if ((await AsyncStorage.getItem(PAGE_CACHE_VERSION_KEY)) === PAGE_CACHE_VERSION) return;
+    siteNet.clearCache();
+    await AsyncStorage.setItem(PAGE_CACHE_VERSION_KEY, PAGE_CACHE_VERSION);
+  } catch {
+    // storage unavailable: nothing to purge
+  }
+}
+
+/** Settings → "Clear saved pages". */
+export const clearSavedPages = () => siteNet.clearCache();
+
 /** A listing page (home, category, search). The menu comes from the same HTML: no extra request. */
 export async function loadListing(
   url: string,
@@ -61,7 +97,7 @@ export async function loadListing(
 ): Promise<CatalogListing & { menu: CatalogMenuEntry[] } & Offline> {
   const a = need();
   const p = await page(url, opts);
-  const listing = a.catalog.parseListing(p.html, p.url);
+  const listing = parsed(url, p, () => a.catalog.parseListing(p.html, p.url));
   let menu: CatalogMenuEntry[] = [];
   try {
     menu = a.catalog.parseMenu(p.html);
@@ -76,7 +112,7 @@ const offlineOf = (p: Offline): Offline => (p.offlineCopy != null ? { offlineCop
 export async function loadItemPage(url: string, opts: LoadOpts = {}): Promise<CatalogItem & Offline> {
   const a = need();
   const p = await page(url, opts);
-  const item = a.catalog.parseItem(p.html, p.url);
+  const item = parsed(url, p, () => a.catalog.parseItem(p.html, p.url));
   rememberTags(item.tags);
   return { ...item, ...offlineOf(p) };
 }
@@ -85,7 +121,7 @@ export async function loadItemPage(url: string, opts: LoadOpts = {}): Promise<Ca
 export async function loadComments(url: string, opts: LoadOpts = {}): Promise<CatalogComments & Offline> {
   const a = need();
   const p = await page(url, opts);
-  return { ...a.catalog.parseComments(p.html, p.url), ...offlineOf(p) };
+  return { ...parsed(url, p, () => a.catalog.parseComments(p.html, p.url)), ...offlineOf(p) };
 }
 
 /** Save (or refresh) a catalog item in the library with what its page gave us. No request. */

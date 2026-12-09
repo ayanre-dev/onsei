@@ -360,6 +360,14 @@ export function createNetClient(deps: NetDeps) {
     log,
     backoff,
     budget,
+    /** Drop one saved page (e.g. it could not be parsed), so the next open fetches it again. */
+    forget(url: string) {
+      cache.delete(url);
+    },
+    /** Drop every saved page. Costs no request. */
+    clearCache() {
+      cache.clear();
+    },
     /** Call when the app comes to the foreground or the network returns. */
     noteWake() {
       const [lo, hi] = WAKE_JITTER_MS;
