@@ -1,4 +1,5 @@
 import { parseError } from '../../errors';
+import type { Chapter } from '../../types';
 import type {
   CatalogItem,
   CatalogListing,
@@ -239,5 +240,43 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
     pageUrl,
   );
 
-  return { title, mediaUrl, ...(thumb ? { thumb } : {}) };
+  const chapters = parseChapters(root);
+  return { title, mediaUrl, ...(thumb ? { thumb } : {}), ...(chapters ? { chapters } : {}) };
+}
+
+/** "01:10:02" / "7:36" → seconds. */
+function clockToSeconds(text: string): number {
+  const parts = text.trim().split(':').map((p) => Number(p));
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => !Number.isFinite(p) || p < 0)) return NaN;
+  return parts.reduce((total, p) => total * 60 + p, 0);
+}
+
+/**
+ * Newer pages list chapters in a table under the player:
+ * rows of `td.start_time` (anchor `data-value` = seconds) + `td.chapter_title`.
+ * Older pages have no table → undefined (plays as one track). Fewer than 2 chapters → undefined.
+ */
+function parseChapters(root: HtmlNode): Chapter[] | undefined {
+  const table = descendants(root, (node) => node.tag === 'table' && node.attrs.id === 'plyr-chapter-playlist')[0];
+  if (!table) return undefined;
+
+  const found: Chapter[] = [];
+  let pendingStart = NaN;
+  for (const cell of descendants(table, (node) => hasClass(node, 'chapter_list'))) {
+    const anchor = descendants(cell, (node) => node.tag === 'a')[0];
+    if (hasClass(cell, 'start_time')) {
+      const fromAttr = anchor?.attrs['data-value'] ? Number(anchor.attrs['data-value']) : NaN;
+      pendingStart = Number.isFinite(fromAttr) ? fromAttr : clockToSeconds(textContent(cell));
+    } else if (hasClass(cell, 'chapter_title')) {
+      const title = (anchor?.attrs['data-track-title'] || textContent(cell)).trim();
+      // The header row ("トラックリスト") has no start time and is skipped here.
+      if (Number.isFinite(pendingStart) && title) found.push({ title, start: pendingStart });
+      pendingStart = NaN;
+    }
+  }
+
+  const chapters = found
+    .sort((a, b) => a.start - b.start)
+    .filter((c, i, all) => i === 0 || c.start !== all[i - 1].start);
+  return chapters.length >= 2 ? chapters : undefined;
 }

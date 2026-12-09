@@ -4,6 +4,7 @@ import { AppError } from '../../../errors';
 import { LoadSession, type NetClient } from '../../../net/client';
 import { adapterFor } from '../../registry';
 import { parseItem, parseListing, parseMenu } from '../parse';
+import { stripPage } from '../../../site/bridge';
 
 const fixtures = join(__dirname, 'fixtures');
 const readFixture = (name: string) => readFileSync(join(fixtures, name), 'utf8');
@@ -45,6 +46,32 @@ describe('JapaneseASMR catalog parsers', () => {
     expect(item.title).toBeTruthy();
     expect(item.mediaUrl).toBe('https://v.weeab0o.xyz/RJ01780317.m3u8');
     expect(item.thumb).toBe('https://pic.weeabo0.xyz/RJ01780317_img_main.jpg');
+    // The track-list table under the player (header row skipped).
+    expect(item.chapters?.slice(0, 3)).toEqual([
+      { title: '01.「幼馴染は人気同人声優」', start: 0 },
+      { title: '02.「幼馴染の癒やし耳かき」', start: 456 },
+      { title: '03.「マイク越しには言えない気持ち」', start: 1308 },
+    ]);
+    expect(item.chapters?.some((c) => c.title === 'トラックリスト')).toBe(false);
+  });
+
+  it('reads chapters from the time text when data-value is missing, and none from older pages', () => {
+    const page = (table: string) =>
+      `<h1>T</h1><video data-poster="https://pic.example/x.jpg"><source src="https://v.example/a.m3u8"></video>${table}`;
+    const item = parseItem(
+      page(`<table id="plyr-chapter-playlist"><tr><td class="chapter_list start_time"><a>00:00:00</a></td>
+        <td class="chapter_list chapter_title"><a>One</a></td></tr><tr><td class="chapter_list start_time"><a>1:02:03</a></td>
+        <td class="chapter_list chapter_title"><a>Two</a></td></tr></table>`),
+      'https://japaneseasmr.com/1/',
+    );
+    expect(item.chapters).toEqual([{ title: 'One', start: 0 }, { title: 'Two', start: 3723 }]);
+    expect(parseItem(page(''), 'https://japaneseasmr.com/1/').chapters).toBeUndefined();
+  });
+
+  it('keeps chapters after the cache strips the page', () => {
+    const raw = readFixture('item-1.html');
+    const url = 'https://japaneseasmr.com/152833/';
+    expect(parseItem(stripPage(raw), url).chapters).toEqual(parseItem(raw, url).chapters);
   });
 
   it('reports a layout mismatch as a parse error', () => {
