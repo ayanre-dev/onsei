@@ -34,6 +34,18 @@ The app uses native modules: track player, WebView, expo-image and slider. Expo 
      ```
      Free-account apps expire after **7 days**. Re-sign weekly, either from Xcode on the Mac or from Windows by re-signing the `.ipa` with Sideloadly.
 
+### Unsigned IPA from GitHub Actions (sign it yourself with iloader)
+
+`.github/workflows/ios-unsigned.yml` builds `Onsei-<Release|Debug>-unsigned.ipa` on a macOS runner. It runs `npm run check`, then `expo prebuild`, then `xcodebuild` with signing turned off, then zips `Payload/Onsei.app`.
+
+1. Push this repo to GitHub. The workflow file must be on the default branch.
+2. Actions → **iOS unsigned IPA** → **Run workflow** → pick a configuration:
+   - **Release:** a standalone app, the one to use day to day. The dev network log is hidden.
+   - **Debug:** a dev client. Run `npx expo start --dev-client` on your PC on the same Wi-Fi and open it from the app. It shows the network log you need for the device checklist below.
+3. Download the artifact (a zip containing the `.ipa`), then sign and install it with iloader.
+
+It's manual-only because macOS minutes cost 10× on private repos. A run takes roughly 20–40 minutes.
+
 ## Device test checklist
 
 Turn on the dev network log: Settings → Network log (dev builds only). Every check below is read from it.
