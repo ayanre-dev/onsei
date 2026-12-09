@@ -1,9 +1,10 @@
 // RNTP playback service: lock screen / headphone / interruption events.
 
 import TrackPlayer, { Event, State } from 'react-native-track-player';
-import { savePosition } from '../store/library';
+import { getItem, savePosition, updateItem } from '../store/library';
 import { onPlaybackError } from './loadItem';
 import { guardedSeek, jump, nextChapter, previousChapter } from './seek';
+import { sleepTick } from './sleep';
 import { player } from './state';
 
 let lastSaved = 0;
@@ -13,6 +14,14 @@ function saveNow(): void {
   const { itemId, position } = player.get();
   if (itemId && position > 0) savePosition(itemId, position);
   lastSaved = Date.now();
+}
+
+/** Keep the track length on the library item, for its progress bar. Written only when it changes. */
+function rememberDuration(duration: number): void {
+  const { itemId } = player.get();
+  if (!itemId || !(duration > 0)) return;
+  const item = getItem(itemId);
+  if (item && Math.abs((item.duration ?? 0) - duration) > 1) updateItem(itemId, { duration: Math.round(duration) });
 }
 
 export default async function service(): Promise<void> {
@@ -45,6 +54,8 @@ export default async function service(): Promise<void> {
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, (e) => {
     player.set({ position: e.position, duration: e.duration, buffered: e.buffered ?? 0 });
     if (Date.now() - lastSaved >= 15_000) saveNow();
+    rememberDuration(e.duration);
+    sleepTick();
   });
 
   TrackPlayer.addEventListener(Event.PlaybackState, (e) => {

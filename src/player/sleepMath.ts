@@ -1,0 +1,52 @@
+// Sleep-timer maths. Pure (no React / RNTP), so it is unit-tested.
+
+import type { Chapter } from '../types';
+
+/** Fade-out length before the timer stops playback. */
+export const TIME_FADE_SEC = 30;
+export const CHAPTER_FADE_SEC = 8;
+/** A position change bigger than this between ticks is a seek, not playback. */
+export const SEEK_JUMP_SEC = 5;
+
+/**
+ * Where the chapter that contains `position` ends (seconds): the next chapter's start, or the
+ * track's end. Without real chapters that is the end of the track. null = not known yet.
+ */
+export function chapterEnd(chapters: readonly Chapter[], position: number, duration: number): number | null {
+  const starts = chapters
+    .map((c) => c.start)
+    .filter((s) => Number.isFinite(s))
+    .sort((a, b) => a - b);
+  const next = starts.find((s) => s > position + 0.5);
+  if (next != null) return next;
+  return duration > 0 ? duration : null;
+}
+
+/** Volume during the fade: 1 until `fadeSec` remain, then down to 0 (eased so the end is gentle). */
+export function fadeVolume(remainingSec: number, fadeSec: number): number {
+  if (!(remainingSec < fadeSec)) return 1;
+  if (remainingSec <= 0) return 0;
+  const t = remainingSec / fadeSec;
+  return Math.round(t * t * 100) / 100;
+}
+
+/** "23:14" / "1:05:00" for a countdown. */
+export function fmtCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+/** Library progress: fraction 0..1 and a short label. Finished = within 30 s of the end. */
+export function listenProgress(position: number | undefined, duration: number | undefined): {
+  fraction: number;
+  label: string | null;
+} {
+  const pos = position && position > 0 ? position : 0;
+  if (!duration || duration <= 0) return { fraction: 0, label: pos > 0 ? `${fmtCountdown(pos)} in` : null };
+  if (pos >= duration - 30) return { fraction: 1, label: 'Finished' };
+  if (pos <= 0) return { fraction: 0, label: null };
+  return { fraction: Math.min(1, pos / duration), label: `${fmtCountdown(duration - pos)} left` };
+}

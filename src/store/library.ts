@@ -7,6 +7,15 @@ export const library = createStore('onsei:library', {
   positions: {} as Record<string, number>,
 });
 
+/** Host name for display; never throws (a malformed saved URL must not crash a screen). */
+export function hostLabel(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
 export function getItem(id: string): Item | undefined {
   return library.get().items.find((i) => i.id === id);
 }

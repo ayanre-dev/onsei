@@ -2,8 +2,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '../../src/components/Thumb';
+import { listenProgress } from '../../src/player/sleepMath';
 import { isCatalogPage } from '../../src/store/catalog';
-import { addItem, library, removeItem } from '../../src/store/library';
+import { addItem, hostLabel, library, removeItem } from '../../src/store/library';
 import type { Item } from '../../src/types';
 import { useStore } from '../../src/store/createStore';
 import { c, pad, radius } from '../../src/theme';
@@ -55,38 +56,46 @@ export default function Library() {
         keyExtractor={(i) => i.id}
         contentContainerStyle={{ paddingBottom: 40 }}
         ListEmptyComponent={<Text style={s.empty}>Nothing here yet.</Text>}
-        renderItem={({ item }) => (
-          <Pressable
-            style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}
-            onPress={() => openItem(item)}
-            onLongPress={() =>
-              Alert.alert('Remove?', item.title, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Remove', style: 'destructive', onPress: () => removeItem(item.id) },
-              ])
-            }
-          >
-            {item.thumb ? (
-              <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => openItem(item)} />
-            ) : null}
-            <View style={{ flex: 1 }}>
-            <Text style={[s.title, item.gone && { color: c.faint }]} numberOfLines={2}>
-              {item.title}
-            </Text>
-            <Text style={s.meta} numberOfLines={1}>
-              {item.gone
-                ? 'Gone'
-                : [
-                    item.chapters && item.chapters.length > 1 ? `${item.chapters.length} chapters` : null,
-                    positions[item.id] ? 'In progress' : null,
-                    new URL(item.url).hostname,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-            </Text>
-            </View>
-          </Pressable>
-        )}
+        renderItem={({ item }) => {
+          const progress = listenProgress(positions[item.id], item.duration);
+          return (
+            <Pressable
+              style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}
+              onPress={() => openItem(item)}
+              onLongPress={() =>
+                Alert.alert('Remove?', item.title, [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Remove', style: 'destructive', onPress: () => removeItem(item.id) },
+                ])
+              }
+            >
+              {item.thumb ? (
+                <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => openItem(item)} />
+              ) : null}
+              <View style={{ flex: 1 }}>
+                <Text style={[s.title, item.gone && { color: c.faint }]} numberOfLines={2}>
+                  {item.title}
+                </Text>
+                <Text style={s.meta} numberOfLines={1}>
+                  {item.gone
+                    ? 'Gone'
+                    : [
+                        item.chapters && item.chapters.length > 1 ? `${item.chapters.length} chapters` : null,
+                        progress.label,
+                        hostLabel(item.url),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </Text>
+                {progress.fraction > 0 ? (
+                  <View style={s.track}>
+                    <View style={[s.fill, { width: `${progress.fraction * 100}%` }]} />
+                  </View>
+                ) : null}
+              </View>
+            </Pressable>
+          );
+        }}
       />
     </View>
   );
@@ -126,4 +135,6 @@ const s = StyleSheet.create({
   thumb: { width: 72, height: 54, borderRadius: 6 },
   title: { color: c.text, fontSize: 16 },
   meta: { color: c.muted, fontSize: 12, marginTop: 4 },
+  track: { height: 3, borderRadius: 2, backgroundColor: c.border, marginTop: 8, overflow: 'hidden' },
+  fill: { height: 3, backgroundColor: c.accent },
 });

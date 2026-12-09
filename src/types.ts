@@ -14,6 +14,8 @@ export interface Item {
   thumb?: string;
   expiresAt?: number;
   chapters?: Chapter[];
+  /** Track length in seconds, once the player has reported it (Library progress bar). */
+  duration?: number;
   /** Chapters are cached against this; a different length means a different file. */
   totalLength?: number;
   gone?: boolean;

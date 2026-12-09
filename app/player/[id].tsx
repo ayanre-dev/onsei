@@ -5,11 +5,12 @@ import TrackPlayer, { State, usePlaybackState } from 'react-native-track-player'
 import { ChapterList } from '../../src/components/ChapterList';
 import { ErrorBanner } from '../../src/components/ErrorBanner';
 import { Scrubber } from '../../src/components/Scrubber';
+import { SleepButton } from '../../src/components/SleepButton';
 import { Thumb } from '../../src/components/Thumb';
 import { cancelLoad, playItem } from '../../src/player/loadItem';
 import { jump, nextChapter, previousChapter } from '../../src/player/seek';
 import { usePlayer } from '../../src/player/state';
-import { getItem, library } from '../../src/store/library';
+import { getItem, hostLabel, library } from '../../src/store/library';
 import { useStore } from '../../src/store/createStore';
 import { c, pad } from '../../src/theme';
 
@@ -44,7 +45,7 @@ export default function PlayerScreen() {
             <Text style={s.title} numberOfLines={3}>
               {item.title}
             </Text>
-            <Text style={s.host}>{new URL(item.url).hostname}</Text>
+            <Text style={s.host}>{hostLabel(item.url)}</Text>
           </View>
         </View>
 
@@ -76,6 +77,8 @@ export default function PlayerScreen() {
           <Btn label="+30" onPress={() => jump(30)} disabled={!isCurrent} />
           <Btn label="⏭" onPress={nextChapter} disabled={!isCurrent} />
         </View>
+
+        <SleepButton hasChapters={isCurrent && p.chapters.length > 1} disabled={!isCurrent || !!p.error} />
       </View>
 
       <Text style={s.section}>Chapters</Text>

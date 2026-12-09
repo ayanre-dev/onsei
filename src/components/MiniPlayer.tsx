@@ -9,6 +9,8 @@ import { usePlayer } from '../player/state';
 import { useStore } from '../store/createStore';
 import { library } from '../store/library';
 import { c, pad } from '../theme';
+import { sleepLabel } from './SleepButton';
+import { useSleep } from '../player/sleep';
 import { Thumb } from './Thumb';
 
 export const MINI_PLAYER_HEIGHT = 60;
@@ -22,6 +24,7 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
   const buffered = usePlayer((s) => s.buffered);
   const item = useStore(library, (s) => s.items.find((i) => i.id === itemId));
   const playback = usePlaybackState();
+  const sleep = sleepLabel(useSleep());
 
   if (!itemId || !item) return null;
 
@@ -48,6 +51,7 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
           </Text>
           <Text style={s.sub} numberOfLines={1}>
             {hasError ? 'Playback stopped. Tap to retry' : buffering ? 'Loading…' : playing ? 'Playing' : 'Paused'}
+            {!hasError && sleep ? ` · ${sleep}` : ''}
           </Text>
         </View>
       </Pressable>
