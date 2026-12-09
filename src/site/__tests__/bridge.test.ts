@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseItem, parseListing, parseMenu } from '../../adapters/japaneseasmr/parse';
 import { createNetClient } from '../../net/client';
 import { memoryKV } from '../../net/persist';
-import { allowNavigation, createBridge, looksLikeChallenge, MAX_PAGE_CHARS, PAGE_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
+import { allowNavigation, createBridge, isChallengeTitle, looksLikeChallenge, MAX_PAGE_CHARS, PAGE_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
 
 const HOSTS = ['japaneseasmr.com', 'www.japaneseasmr.com', 'challenges.cloudflare.com'];
 const HOME = 'https://japaneseasmr.com/';
@@ -156,6 +156,13 @@ describe('bridge as the site fetch', () => {
     expect(injected).toHaveLength(1);
     bridge.register(null);
     await expect(again).rejects.toThrow();
+  });
+
+  it('recognises the check page by the title the WebView reports while it loads', () => {
+    expect(isChallengeTitle('Just a moment...')).toBe(true);
+    expect(isChallengeTitle('Attention Required! | Cloudflare')).toBe(true);
+    expect(isChallengeTitle('Japanese ASMR – Japanese ASMR')).toBe(false);
+    expect(isChallengeTitle('')).toBe(false);
   });
 
   it('never injects anything into a page it reads: no curtain, no stop (D49)', () => {

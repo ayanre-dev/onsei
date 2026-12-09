@@ -14,7 +14,7 @@ import type {
   WebViewNavigationEvent,
 } from 'react-native-webview/lib/WebViewTypes';
 import { c, pad } from '../theme';
-import { PAGE_SCRIPT, allowNavigation } from './bridge';
+import { PAGE_SCRIPT, allowNavigation, isChallengeTitle } from './bridge';
 import { bridge, cancelCheck, catalogAdapter, useCheck } from './index';
 
 // The package's class typings collapse to `never` under React 19 types; this is the same component.
@@ -49,8 +49,8 @@ export function SiteWebView() {
   );
   useEffect(() => {
     if (!covered) return;
-    // Never leave the person stuck behind the cover: after 20 s show whatever is loaded.
-    const t = setTimeout(() => setCovered(false), 20_000);
+    // Never leave the person stuck behind the cover: after 8 s show whatever is loaded.
+    const t = setTimeout(() => setCovered(false), 8_000);
     return () => clearTimeout(t);
   }, [covered]);
 
@@ -101,6 +101,14 @@ export function SiteWebView() {
         onLoadStart={() => {
           // A new document is loading while the check is open: the site after a pass, or the check again.
           if (check.visible) setCovered(true);
+        }}
+        // The check page must show as soon as it starts loading (it can keep loading for a long
+        // time): lift the cover the moment iOS reports its title, without waiting for load end.
+        onLoadProgress={(e) => {
+          if (isChallengeTitle(e.nativeEvent.title)) setCovered(false);
+        }}
+        onNavigationStateChange={(e) => {
+          if (isChallengeTitle(e.title)) setCovered(false);
         }}
         onLoadEnd={(e: WebViewNavigationEvent | WebViewErrorEvent) => {
           const url = e.nativeEvent.url ?? '';

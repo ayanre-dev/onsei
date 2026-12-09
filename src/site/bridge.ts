@@ -68,6 +68,10 @@ const sameDoc = (a: string, b: string) => {
 };
 
 /** True when an HTML document is a Cloudflare interstitial rather than the page asked for. */
+/** Titles of Cloudflare's check pages, as the WebView reports them while they load. */
+const CHALLENGE_TITLE = /just a moment|attention required|checking your browser|security check|cloudflare/i;
+export const isChallengeTitle = (title: string | undefined) => Boolean(title && CHALLENGE_TITLE.test(title));
+
 export function looksLikeChallenge(html: string, status = 200): boolean {
   if (!CHALLENGE_HTML.test(html)) return false;
   // A real page may mention cloudflare; the interstitial is short or comes with an error status.
