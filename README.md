@@ -74,6 +74,10 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Offline, reopen pages you visited: "Offline. Showing the copy saved …" (D43).
 - [ ] Sleep timer: 15 min shows a countdown in the player and mini player, fades over the last 30 s, then pauses. "End of this chapter" pauses at the next chapter start. Turn off restores normal volume.
 - [ ] A finished track (Library says "Finished") starts again from the beginning when played.
+- [ ] Open an item from Browse with censor at 0 %: the cover shows (not the letter tile). The RJ code sits on its top-left; Circle and CV show under the title.
+- [ ] Gallery strip under the cover; tapping an image (or the cover) opens the viewer: swipe, pinch to zoom, swipe down or Done to close. Censor applies.
+- [ ] Airplane mode on, open an item with uncached images: "Image didn't load · Tap to retry" appears after one automatic retry; tap after reconnecting loads it.
+- [ ] Home screen shows the 音 icon.
 
 ### M6: hardening
 - [ ] Wi-Fi ↔ cellular switch mid-listen → exactly one re-probe, resumes at the saved position.

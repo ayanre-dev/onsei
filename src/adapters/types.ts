@@ -61,6 +61,14 @@ export type DescriptionBlock =
 
 export interface CatalogItem extends ResolvedItem {
   thumb?: string;
+  /** Cover plus the work's other images, in gallery order (the cover first). */
+  gallery?: string[];
+  /** DLsite product code, e.g. RJ01234567. */
+  rj?: string;
+  /** Circle (the maker). */
+  circle?: string;
+  /** Voice actors, as the page lists them. */
+  cv?: string;
   /** The work's description from its page (text, headings, images). */
   description?: DescriptionBlock[];
   /** The comment page shown on the item page itself (no extra request). */

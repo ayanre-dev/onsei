@@ -55,6 +55,33 @@ describe('JapaneseASMR catalog parsers', () => {
     expect(item.chapters?.some((c) => c.title === 'トラックリスト')).toBe(false);
   });
 
+  it('reads the RJ code, circle and voice actors, and builds the gallery from the cover and description images', () => {
+    const item = parseItem(readFixture('item-1.html'), 'https://japaneseasmr.com/152833/');
+    expect(item.rj).toBe('RJ01780317');
+    expect(item.circle).toBe('Clover Voice');
+    expect(item.cv).toBe('高野零');
+    expect(item.gallery?.[0]).toBe('https://pic.weeabo0.xyz/RJ01780317_img_main.jpg');
+    expect(item.gallery).toEqual(expect.arrayContaining([
+      'https://img.weeabo0.xyz/images/e1cb54764d9fa2d095a4e41582c99d0e.jpg',
+      'https://img.weeabo0.xyz/images/7a842cc33bf2f4f8bc4463b8d92c2b19.jpg',
+      'https://img.weeabo0.xyz/images/f3d1f0654e70717a43043d483850104e.jpg',
+    ]));
+    expect(new Set(item.gallery).size).toBe(item.gallery?.length);
+  });
+
+  it('finds the cover without the player script (raw server page) and reads a raw fotorama gallery', () => {
+    const raw = readFixture('item-1.html').replace(/ data-poster="[^"]*"/g, '');
+    expect(parseItem(raw, 'https://japaneseasmr.com/152833/').thumb).toBe('https://pic.weeabo0.xyz/RJ01780317_img_main.jpg');
+
+    const page = `<h1>T</h1><video><source src="https://v.example/a.m3u8"></video>
+      <div class="fotorama" data-nav="thumbs"><img src="https://img.example/1.jpg"><img data-src="https://img.example/2.jpg" src="data:image/svg+xml,x">
+      <a href="https://img.example/3.png"></a><img src="./local_files/4.jpg"></div>`;
+    const item = parseItem(page, 'https://japaneseasmr.com/1/');
+    expect(item.thumb).toBe('https://img.example/1.jpg');
+    expect(item.gallery).toEqual(['https://img.example/1.jpg', 'https://img.example/2.jpg', 'https://img.example/3.png']);
+    expect(compactPage(page) && parseItem(compactPage(page)!, 'https://japaneseasmr.com/1/').gallery).toEqual(item.gallery);
+  });
+
   it('reads chapters from the time text when data-value is missing, and none from older pages', () => {
     const page = (table: string) =>
       `<h1>T</h1><video data-poster="https://pic.example/x.jpg"><source src="https://v.example/a.m3u8"></video>${table}`;

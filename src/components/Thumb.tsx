@@ -5,7 +5,7 @@
 // Site thumbnails are DLsite main images, 4:3 (THUMB_ASPECT); onAspect reports the real ratio once known.
 
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { thumbHeaders } from '../store/catalog';
 import { useStore } from '../store/createStore';
@@ -21,9 +21,12 @@ interface Hashed {
 }
 
 // Hashes are tiny; keep the recent ones so scrolling back doesn't recompute them.
+// Failures are NOT kept: a timeout or a refused request is tried again the next time.
 const MEMO_MAX = 300;
-const done = new Map<string, Hashed | null>();
+const done = new Map<string, Hashed>();
 const pending = new Map<string, Promise<Hashed | null>>();
+/** One automatic retry after a failed image, then a "tap to retry" tile. */
+const RETRY_AFTER_MS = 3000;
 
 function hashFor(uri: string, blocks: number): Promise<Hashed | null> {
   const key = `${blocks}|${uri}`;
@@ -43,15 +46,29 @@ function hashFor(uri: string, blocks: number): Promise<Hashed | null> {
     .catch(() => null)
     .then((v) => {
       pending.delete(key);
-      if (done.size >= MEMO_MAX) done.delete(done.keys().next().value as string);
-      done.set(key, v);
+      if (v) {
+        if (done.size >= MEMO_MAX) done.delete(done.keys().next().value as string);
+        done.set(key, v);
+      }
       return v;
     });
   pending.set(key, p);
   return p;
 }
 
-function Mosaic({ uri, blocks, onAspect }: { uri: string; blocks: number; onAspect?: (a: number) => void }) {
+function Mosaic({
+  uri,
+  blocks,
+  attempt,
+  onAspect,
+  onFail,
+}: {
+  uri: string;
+  blocks: number;
+  attempt: number;
+  onAspect?: (a: number) => void;
+  onFail: () => void;
+}) {
   const key = `${blocks}|${uri}`;
   const [loaded, setLoaded] = useState<{ key: string; value: Hashed | null } | null>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -64,11 +81,16 @@ function Mosaic({ uri, blocks, onAspect }: { uri: string; blocks: number; onAspe
   useEffect(() => {
     if (done.has(key)) return;
     let live = true;
-    void hashFor(uri, blocks).then((v) => live && setLoaded({ key, value: v }));
+    void hashFor(uri, blocks).then((v) => {
+      if (!live) return;
+      setLoaded({ key, value: v });
+      if (!v) onFail();
+    });
     return () => {
       live = false;
     };
-  }, [key, uri, blocks]);
+    // attempt: a retry runs this again for the same image.
+  }, [key, uri, blocks, attempt, onFail]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -116,11 +138,28 @@ export function Thumb({
   const [peek, setPeek] = useState(false);
   const level = censorLevel(censor, peek);
   const letter = (title.trim()[0] ?? '?').toUpperCase();
+  // Failed loads: one automatic retry, then a tile that retries on tap. Reset when the image changes.
+  const [fail, setFail] = useState<{ uri?: string; attempt: number; failed: boolean }>({ uri, attempt: 0, failed: false });
+  const state = fail.uri === uri ? fail : { uri, attempt: 0, failed: false };
+  const onFail = useCallback(() => {
+    setFail((f) => {
+      const cur = f.uri === uri ? f : { uri, attempt: 0, failed: false };
+      return { ...cur, failed: true };
+    });
+  }, [uri]);
+  const retry = useCallback(() => setFail((f) => ({ uri, attempt: (f.uri === uri ? f.attempt : 0) + 1, failed: false })), [uri]);
+  useEffect(() => {
+    if (!state.failed || state.attempt > 0) return;
+    // Random 3–6 s, so several failed images never retry in one burst.
+    const t = setTimeout(retry, RETRY_AFTER_MS + Math.random() * RETRY_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [state.failed, state.attempt, retry]);
+  const showRetry = state.failed && state.attempt > 0;
 
   return (
     <Pressable
       style={[s.box, style]}
-      onPress={onPress}
+      onPress={showRetry ? retry : onPress}
       onLongPress={() => uri && setPeek(true)}
       onPressOut={() => setPeek(false)}
       delayLongPress={250}
@@ -129,21 +168,27 @@ export function Thumb({
         <View style={s.tile}>
           <Text style={s.letter}>{letter}</Text>
         </View>
+      ) : showRetry ? (
+        <View style={s.tile}>
+          <Text style={s.retry}>Image didn&apos;t load{'\n'}Tap to retry</Text>
+        </View>
       ) : level.kind === 'clear' ? (
         <Image
+          key={state.attempt}
           source={{ uri, headers: thumbHeaders() }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
           cachePolicy="disk"
           recyclingKey={uri}
           transition={0}
+          onError={onFail}
           onLoad={(e) => {
             const { width, height } = e.source;
             if (width > 0 && height > 0) onAspect?.(width / height);
           }}
         />
       ) : (
-        <Mosaic uri={uri} blocks={level.blocks} onAspect={onAspect} />
+        <Mosaic uri={uri} blocks={level.blocks} attempt={state.attempt} onAspect={onAspect} onFail={onFail} />
       )}
     </Pressable>
   );
@@ -154,4 +199,5 @@ const s = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row' },
   tile: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised },
   letter: { color: c.faint, fontSize: 28, fontWeight: '600' },
+  retry: { color: c.faint, fontSize: 12, textAlign: 'center' },
 });

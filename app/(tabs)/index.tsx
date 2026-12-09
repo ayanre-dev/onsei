@@ -183,7 +183,7 @@ export default function Browse() {
 }
 
 function Cell({ card }: { card: Card }) {
-  const open = () => router.push({ pathname: '/item', params: { url: card.url } });
+  const open = () => router.push({ pathname: '/item', params: { url: card.url, ...(card.thumb ? { thumb: card.thumb } : {}) } });
   return (
     <Pressable style={s.cell} onPress={open}>
       <Thumb uri={card.thumb} title={card.title} style={s.thumb} onPress={open} />

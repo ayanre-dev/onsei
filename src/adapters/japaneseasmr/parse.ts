@@ -239,26 +239,95 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
     : undefined;
   if (!title || !mediaUrl) throw parseError('This site changed; the adapter needs an update.');
 
-  const video = descendants(root, (node) =>
-    node.tag === 'video' && Boolean(node.attrs['data-poster']),
-  )[0];
-  const openGraphImage = descendants(root, (node) =>
-    node.tag === 'meta' && node.attrs.property?.toLowerCase() === 'og:image',
-  )[0];
-  const thumb = absoluteUrl(
-    video?.attrs['data-poster'] ?? openGraphImage?.attrs.content ?? '',
-    pageUrl,
-  );
-
+  const thumb = readCover(root, pageUrl);
   const chapters = parseChapters(root);
   const description = readDescription(root, pageUrl);
+  const gallery = readGallery(root, pageUrl, thumb, description);
+  const info = readInfo(root);
   return {
     title,
     mediaUrl,
     ...(thumb ? { thumb } : {}),
+    ...info,
+    ...(gallery.length ? { gallery } : {}),
     ...(chapters ? { chapters } : {}),
     ...(description ? { description } : {}),
     comments: readComments(root, pageUrl),
+  };
+}
+
+/** An image element's real address: lazy-loading pages keep it in data-src until a script swaps it in. */
+function imageSrc(node: HtmlNode, pageUrl: string): string | undefined {
+  return [node.attrs['data-src'], node.attrs['data-lazy-src'], node.attrs['data-full'], node.attrs['data-img'], node.attrs.src]
+    .map((v) => (v && /^(?:https?:)?\/\//i.test(v) ? absoluteUrl(v, pageUrl) : undefined))
+    .find((v) => v !== undefined);
+}
+
+/**
+ * The cover. The page as the server sends it has no `data-poster` (the player script adds that
+ * later), so several places are tried: the player poster, the hidden `#img_cover_thumbnail`,
+ * og:image, then the gallery's first image.
+ */
+function readCover(root: HtmlNode, pageUrl: string): string | undefined {
+  const absolute = (v?: string) => (v && /^(?:https?:)?\/\//i.test(v) ? absoluteUrl(v, pageUrl) : undefined);
+  for (const video of descendants(root, (n) => n.tag === 'video')) {
+    const poster = absolute(video.attrs['data-poster']) ?? absolute(video.attrs.poster);
+    if (poster) return poster;
+  }
+  const cover = descendants(root, (n) => n.attrs.id === 'img_cover_thumbnail')[0];
+  const coverImg = cover && descendants(cover, (n) => n.tag === 'img')[0];
+  const fromCover = coverImg && imageSrc(coverImg, pageUrl);
+  if (fromCover) return fromCover;
+  const og = descendants(root, (n) => n.tag === 'meta' && n.attrs.property?.toLowerCase() === 'og:image')[0];
+  return absolute(og?.attrs.content) ?? galleryImages(root, pageUrl)[0];
+}
+
+/** Images in the site's gallery (`div.fotorama`): <img> children or <a href> links to images. */
+function galleryImages(root: HtmlNode, pageUrl: string): string[] {
+  const out: string[] = [];
+  for (const box of descendants(root, (n) => hasClass(n, 'fotorama'))) {
+    for (const n of descendants(box, (c) => c.tag === 'img' || c.tag === 'a')) {
+      const href = n.attrs.href;
+      const url = n.tag === 'img'
+        ? imageSrc(n, pageUrl)
+        : href && /\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(href) && /^(?:https?:)?\/\//i.test(href)
+          ? absoluteUrl(href, pageUrl)
+          : undefined;
+      if (url) out.push(url);
+    }
+  }
+  return out;
+}
+
+/**
+ * The gallery shown under the cover: the site's gallery images if the page has them, otherwise
+ * the cover plus the description's images (on the site the gallery is exactly those). Deduped.
+ */
+function readGallery(root: HtmlNode, pageUrl: string, cover: string | undefined, description: DescriptionBlock[] | undefined): string[] {
+  const fromGallery = galleryImages(root, pageUrl);
+  const fromDesc = (description ?? []).flatMap((b) => (b.kind === 'image' ? [b.url] : []));
+  const all = [cover, ...(fromGallery.length ? fromGallery : fromDesc)].filter((u): u is string => Boolean(u));
+  return [...new Set(all)];
+}
+
+/**
+ * RJ code, circle and voice actors. `p#work_title_jp` reads "[date][Circle] Title [RJ01234567]";
+ * `p#voice_actors` reads "CV: Name, Name".
+ */
+function readInfo(root: HtmlNode): { rj?: string; circle?: string; cv?: string } {
+  const byId = (id: string) => {
+    const n = descendants(root, (c) => c.attrs.id === id)[0];
+    return n ? textContent(n) : '';
+  };
+  const workTitle = byId('work_title_jp');
+  const rj = (workTitle.match(/\b([RBV]J\d{6,8})\b/i) ??
+    descendants(root, (n) => n.tag === 'p' && /^RJ Code:/i.test(textContent(n))).map((n) => textContent(n).match(/\b([RBV]J\d{6,8})\b/i))[0])?.[1];
+  const circle = workTitle.match(/^\s*\[[^\]]*\]\s*\[([^\]]+)\]/)?.[1]?.trim();
+  const cv = byId('voice_actors').replace(/^\s*CV\s*[:：]\s*/i, '').trim();
+  return {
+    ...(rj ? { rj: rj.toUpperCase() } : {}),
+    ...(circle ? { circle } : {}),
+    ...(cv ? { cv } : {}),
   };
 }
 
@@ -374,6 +443,11 @@ function keepForParsers(node: HtmlNode): boolean {
     node.tag === 'video' ||
     node.tag === 'source' ||
     (node.tag === 'meta' && node.attrs.property?.toLowerCase() === 'og:image') ||
+    id === 'img_cover_thumbnail' ||
+    id === 'work_title_jp' ||
+    id === 'voice_actors' ||
+    (node.tag === 'p' && /^\s*RJ Code:/i.test(node.text)) ||
+    hasClass(node, 'fotorama') ||
     id === 'menu-slide-in' ||
     id === 'jp-desc' ||
     id === 'englishDesc' ||
