@@ -13,8 +13,7 @@ import { settings } from '../store/settings';
 import { c } from '../theme';
 import { censorLevel, coverCrop, hashComponents, mosaicColors } from './censor';
 
-/** Width / height of the site's thumbnails (DLsite main images are 560×420; the site shows them at 190×142). */
-export const THUMB_ASPECT = 4 / 3;
+export { THUMB_ASPECT, clampAspect } from './censor';
 
 interface Hashed {
   hash: string;

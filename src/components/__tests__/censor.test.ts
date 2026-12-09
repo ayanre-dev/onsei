@@ -1,4 +1,4 @@
-import { censorLevel, coverCrop, hashComponents, mosaicColors, MOSAIC_MAX_BLOCKS, MOSAIC_MIN_BLOCKS } from '../censor';
+import { censorLevel, clampAspect, THUMB_ASPECT, coverCrop, hashComponents, mosaicColors, MOSAIC_MAX_BLOCKS, MOSAIC_MIN_BLOCKS } from '../censor';
 
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~';
 const enc83 = (value: number, length: number) => {
@@ -62,5 +62,18 @@ describe('mosaic', () => {
   it('cover crop keeps the centre of a wide image in a square box', () => {
     expect(coverCrop(2, 1)).toEqual({ x0: 0.25, y0: 0, x1: 0.75, y1: 1 });
     expect(coverCrop(0.5, 1)).toEqual({ x0: 0, y0: 0.25, x1: 1, y1: 0.75 });
+  });
+});
+
+describe('thumbnail frame', () => {
+  it('keeps normal 4:3 images as they are', () => expect(clampAspect(560 / 420)).toBeCloseTo(4 / 3));
+  it('caps very tall and very wide images', () => {
+    expect(clampAspect(1 / 20)).toBe(0.75);
+    expect(clampAspect(10)).toBe(2);
+  });
+  it('falls back to 4:3 for broken sizes', () => {
+    expect(clampAspect(0)).toBe(THUMB_ASPECT);
+    expect(clampAspect(NaN)).toBe(THUMB_ASPECT);
+    expect(clampAspect(Infinity)).toBe(THUMB_ASPECT);
   });
 });

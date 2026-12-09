@@ -2,6 +2,20 @@
 // 0 % clear · 1–99 % a mosaic of square blocks (fewer, bigger blocks as it rises) ·
 // 100 % no image at all (never downloaded). Peeking (long-press) shows it clear.
 
+// ---- Frame shape ----------------------------------------------------------------------------
+
+/** Width / height of the site's thumbnails (DLsite main images are 560×420; the site shows them at 190×142). */
+export const THUMB_ASPECT = 4 / 3;
+
+/**
+ * Frames that follow an image's real shape stay between 3:4 (a bit tall) and 2:1 (wide), so an
+ * odd image can never stretch the layout; anything outside is cropped to fit (contentFit cover).
+ */
+export function clampAspect(aspect: number): number {
+  if (!Number.isFinite(aspect) || aspect <= 0) return THUMB_ASPECT;
+  return Math.min(2, Math.max(0.75, aspect));
+}
+
 export type CensorLevel = { kind: 'none' } | { kind: 'clear' } | { kind: 'mosaic'; blocks: number };
 
 /** Blocks across the thumbnail at 1 % and at 99 %. 50 % ≈ 7 blocks: unreadable unless you already know. */

@@ -8,7 +8,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Comments } from '../src/components/Comments';
 import { ErrorBanner } from '../src/components/ErrorBanner';
 import { OfflineNote } from '../src/components/OfflineNote';
-import { THUMB_ASPECT, Thumb } from '../src/components/Thumb';
+import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
 import { useStore } from '../src/store/createStore';
@@ -86,7 +86,7 @@ export default function ItemScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: 48 }}>
       <Stack.Screen options={{ title: '' }} />
-      <Thumb uri={thumb} title={title || '?'} style={[s.thumb, { aspectRatio: aspect }]} onAspect={setAspect} />
+      <Thumb uri={thumb} title={title || '?'} style={[s.thumb, { aspectRatio: aspect }]} onAspect={(a) => setAspect(clampAspect(a))} />
 
       {title ? (
         <Text style={s.title} selectable>
