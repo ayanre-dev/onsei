@@ -1,7 +1,7 @@
-import { Stack } from 'expo-router';
+import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { net } from '../src/net';
 import { setupPlayer } from '../src/player/setup';
 import { siteNet } from '../src/site';
@@ -9,6 +9,27 @@ import { SiteWebView } from '../src/site/SiteWebView';
 import { library } from '../src/store/library';
 import { settings } from '../src/store/settings';
 import { c } from '../src/theme';
+
+/**
+ * A render error anywhere shows this instead of closing the app (release builds have no red box).
+ * "Try again" re-renders; nothing is fetched or retried by itself.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 24, paddingTop: 96, gap: 16 }}>
+      <Text style={{ color: c.text, fontSize: 20, fontWeight: '600' }}>Something went wrong</Text>
+      <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20 }} selectable>
+        {error.message}
+      </Text>
+      <Pressable
+        onPress={() => void retry()}
+        style={{ backgroundColor: c.raised, borderRadius: 10, height: 46, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Text style={{ color: c.text, fontSize: 15 }}>Try again</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);

@@ -38,6 +38,8 @@ export function messageFor(e: AppError): string {
       return 'Open this item from Browse to resolve it in the in-app browser.';
     case 'challenge':
       return 'The site wants a quick browser check. Complete it yourself to continue.';
+    case 'player':
+      return 'The player could not start this track. Tap Retry.';
     case 'http':
       return `Request failed (${e.info.status}).`;
     default:

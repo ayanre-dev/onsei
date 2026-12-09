@@ -8,7 +8,7 @@ import { adapterFor } from '../adapters/registry';
 import type { ResolvedItem } from '../adapters/types';
 import { fetchChapters } from '../chapters/fetchTag';
 import { normalizeChapters } from '../chapters/normalize';
-import { isAppError, networkError, offline } from '../errors';
+import { isAppError, networkError, offline, playerError } from '../errors';
 import { LoadSession } from '../net/client';
 import { buildHeaders } from '../net/headers';
 import { net } from '../net';
@@ -115,7 +115,10 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
       // Lock-screen artwork only when thumbnails are fully uncensored (D31).
       ...(settings.get().thumbCensor === 0 && item.thumb ? { artwork: item.thumb } : {}),
     });
-    const resumeAt = library.get().positions[id] ?? 0;
+    // Resume where the person left off, unless they had finished it (then start over).
+    const saved = library.get().positions[id] ?? 0;
+    const length = getItem(id)?.duration ?? (result.kind === 'hls' ? result.durationSec : undefined);
+    const resumeAt = length && saved >= length - 30 ? 0 : saved;
     if (resumeAt > 5) await TrackPlayer.seekTo(resumeAt);
     await TrackPlayer.play();
     player.set({ loading: false, waitingUntil: null, chapters: chapters ?? [{ title: 'Full track', start: 0 }] });
@@ -125,8 +128,9 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
       if (e.kind === 'gone') updateItem(id, { gone: true });
       player.set({ loading: false, waitingUntil: null, error: e.kind === 'aborted' ? null : e });
     } else {
-      player.set({ loading: false, waitingUntil: null, error: null });
-      console.warn('playItem failed', e);
+      // Not a network error (e.g. the native player rejected the track): say so instead of
+      // silently stopping the spinner. Nothing is retried automatically.
+      player.set({ loading: false, waitingUntil: null, error: playerError(e instanceof Error ? e.message : String(e)) });
     }
   } finally {
     unsubscribe();

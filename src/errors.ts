@@ -15,6 +15,7 @@ export type ErrorKind =
   | 'parse'
   | 'catalog'
   | 'challenge'
+  | 'player'
   | 'aborted';
 
 export class AppError extends Error {
@@ -27,6 +28,9 @@ export class AppError extends Error {
     this.name = `AppError(${kind})`;
   }
 }
+
+/** The native player rejected the track (not a network response). */
+export const playerError = (detail: string) => new AppError('player', `The player could not start this track: ${detail}`);
 
 export const offline = () => new AppError('offline', 'You are offline.');
 export const cellularDisabled = () =>

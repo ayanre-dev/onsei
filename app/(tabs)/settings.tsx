@@ -1,4 +1,5 @@
 import Slider from '@react-native-community/slider';
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { net } from '../../src/net';
@@ -51,6 +52,23 @@ export default function Settings() {
             net.resetBreakers();
             siteNet.resetBreakers();
           } },
+      ],
+    );
+
+  const clearImages = () =>
+    Alert.alert(
+      'Clear image cache?',
+      'Thumbnails and description images are downloaded again the next time they are shown. Saved pages and your library are kept.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => {
+            void Image.clearMemoryCache();
+            void Image.clearDiskCache();
+          },
+        },
       ],
     );
 
@@ -109,6 +127,15 @@ export default function Settings() {
             thumbTintColor={c.text}
           />
         </View>
+      </View>
+
+      <View style={s.card}>
+        <Pressable style={s.row} onPress={clearImages}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>Clear image cache</Text>
+            <Text style={s.hint}>iOS also clears it by itself when storage runs low</Text>
+          </View>
+        </Pressable>
       </View>
 
       <View style={s.card}>

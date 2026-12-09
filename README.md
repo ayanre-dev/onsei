@@ -64,6 +64,17 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Censor slider at 0 / 50 / 100 %: clear / pixelated mosaic / letter tiles. At 100 % no images load at all. Long-press peeks.
 - [ ] Lock-screen artwork appears only at 0 %. It may still not appear, because the player fetches artwork without the `Referer`.
 
+### Added after the first device run
+- [ ] Close the app completely and reopen it several times: no crash at the loader (D40).
+- [ ] A newer item shows its chapters (from the track list under the site's player) and its comments; **Older comments** loads one more page per tap.
+- [ ] **Show full description** opens text and images; images follow the censor setting.
+- [ ] Library: tapping a site item opens its item screen (not the player). Rows show a progress bar and "… left" / "Finished".
+- [ ] Mini player above the tabs: title, thumbnail, Play/Pause, tap opens the player.
+- [ ] Buffered strip (grey) runs ahead of the playhead; after ~1 min, airplane mode keeps playing until the strip runs out (D44).
+- [ ] Offline, reopen pages you visited: "Offline. Showing the copy saved …" (D43).
+- [ ] Sleep timer: 15 min shows a countdown in the player and mini player, fades over the last 30 s, then pauses. "End of this chapter" pauses at the next chapter start. Turn off restores normal volume.
+- [ ] A finished track (Library says "Finished") starts again from the beginning when played.
+
 ### M6: hardening
 - [ ] Wi-Fi ↔ cellular switch mid-listen → exactly one re-probe, resumes at the saved position.
 - [ ] Airplane mode → pauses with Retry, zero requests while offline; on reconnect, a 1–3 s delay before anything.
