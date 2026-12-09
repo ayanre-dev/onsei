@@ -57,7 +57,11 @@ export default function Library() {
         contentContainerStyle={{ paddingBottom: 40 }}
         ListEmptyComponent={<Text style={s.empty}>Nothing here yet.</Text>}
         renderItem={({ item }) => {
-          const progress = listenProgress(positions[item.id], item.duration);
+          const progress = listenProgress(
+            positions[item.id],
+            item.duration,
+            item.chapters?.map((ch) => ch.start),
+          );
           return (
             <Pressable
               style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}

@@ -90,6 +90,10 @@ export interface CatalogItem extends ResolvedItem {
 export interface SiteCatalog {
   homeUrl: string;
   searchUrl(query: string): string;
+  /** Tag slug from a tag listing URL (undefined if the URL isn't a single tag). */
+  tagSlug?(url: string): string | undefined;
+  /** Works having ALL these tags, optionally also matching a search query. */
+  tagsUrl?(slugs: string[], query?: string): string;
   allowedHosts: readonly string[];
   listingCacheTtlMs: number;
   itemCacheTtlMs: number;

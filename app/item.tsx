@@ -15,6 +15,7 @@ import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, type CatalogLink, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
 import { useStore } from '../src/store/createStore';
 import { library } from '../src/store/library';
+import { pickTagLink, tags as tagStore } from '../src/store/tags';
 import { c, pad, radius } from '../src/theme';
 
 /** Tags shown before "+N more". */
@@ -78,6 +79,9 @@ export default function ItemScreen() {
   const openList = (link: CatalogLink, prefix: string) =>
     router.push({ pathname: '/list', params: { url: link.url, title: prefix ? `${prefix}: ${link.label}` : link.label } });
   const tags = item?.tags ?? [];
+  const [addedNote, setAddedNote] = useState<string | null>(null);
+  const picked = useStore(tagStore, (st) => st.picked);
+  const pickedSlugs = new Set(tags.filter((t) => picked.some((p) => t.url.toLowerCase().includes(`/tag/${p.slug}/`))).map((t) => t.url));
   const shownTags = allTags ? tags : tags.slice(0, TAGS_SHOWN);
   const chapters = item?.chapters ?? saved?.chapters ?? [];
 
@@ -167,7 +171,15 @@ export default function ItemScreen() {
       {tags.length ? (
         <View style={s.tags}>
           {shownTags.map((t) => (
-            <Pressable key={t.url} style={s.tag} onPress={() => openList(t, '')}>
+            <Pressable
+              key={t.url}
+              style={[s.tag, pickedSlugs.has(t.url) && s.tagPicked]}
+              onPress={() => openList(t, '')}
+              onLongPress={() => {
+                if (pickTagLink(t)) setAddedNote(`Added “${t.label}” to search. Open Browse to search.`);
+              }}
+              delayLongPress={350}
+            >
               <Text style={s.tagText} numberOfLines={1}>
                 {t.label}
               </Text>
@@ -180,6 +192,7 @@ export default function ItemScreen() {
           ) : null}
         </View>
       ) : null}
+      {tags.length ? <Text style={s.tagHint}>{addedNote ?? 'Tap a tag to see its works · long-press to add it to search'}</Text> : null}
 
       {item?.offlineCopy != null && (
         <View style={{ marginTop: 12 }}>
@@ -268,6 +281,8 @@ const s = StyleSheet.create({
     maxWidth: '100%',
   },
   tagMore: { backgroundColor: c.surface },
+  tagPicked: { borderColor: c.accent },
+  tagHint: { color: c.faint, fontSize: 12, marginTop: 8 },
   tagText: { color: c.accent, fontSize: 12 },
   title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 16, lineHeight: 26 },
   bar: { height: 14, borderRadius: 4, backgroundColor: c.surface },

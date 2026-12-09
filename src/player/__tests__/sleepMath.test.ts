@@ -55,4 +55,12 @@ describe('listenProgress (Library bar)', () => {
   it('halfway → half a bar and time left', () => expect(listenProgress(1800, 3600)).toEqual({ fraction: 0.5, label: '30:00 left' }));
   it('near the end → finished', () => expect(listenProgress(3590, 3600)).toEqual({ fraction: 1, label: 'Finished' }));
   it('length unknown yet → position only, no bar', () => expect(listenProgress(90, undefined)).toEqual({ fraction: 0, label: '1:30 in' }));
+  it('with tracks → which track the saved position is in', () => {
+    const starts = chapters.map((c) => c.start);
+    expect(listenProgress(500, 3600, starts).label).toBe('Track 2/3 · 51:40 left');
+    expect(listenProgress(1308, 3600, starts).label).toBe('Track 3/3 · 38:12 left');
+    expect(listenProgress(undefined, 3600, starts).label).toBe('3 tracks');
+    expect(listenProgress(3590, 3600, starts).label).toBe('Finished');
+    expect(listenProgress(500, 3600, [0]).label).toBe('51:40 left');
+  });
 });

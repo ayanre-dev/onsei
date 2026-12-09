@@ -40,13 +40,20 @@ export function fmtCountdown(sec: number): string {
 }
 
 /** Library progress: fraction 0..1 and a short label. Finished = within 30 s of the end. */
-export function listenProgress(position: number | undefined, duration: number | undefined): {
+export function listenProgress(
+  position: number | undefined,
+  duration: number | undefined,
+  chapterStarts?: readonly number[],
+): {
   fraction: number;
   label: string | null;
 } {
   const pos = position && position > 0 ? position : 0;
-  if (!duration || duration <= 0) return { fraction: 0, label: pos > 0 ? `${fmtCountdown(pos)} in` : null };
+  // "Track 5/12": which chapter the saved position is in (works with several tracks only).
+  const starts = chapterStarts && chapterStarts.length > 1 ? chapterStarts : null;
+  const track = starts ? `Track ${Math.max(1, starts.filter((s) => s <= pos + 0.5).length)}/${starts.length} · ` : '';
+  if (!duration || duration <= 0) return { fraction: 0, label: pos > 0 ? `${track}${fmtCountdown(pos)} in` : null };
   if (pos >= duration - 30) return { fraction: 1, label: 'Finished' };
-  if (pos <= 0) return { fraction: 0, label: null };
-  return { fraction: Math.min(1, pos / duration), label: `${fmtCountdown(duration - pos)} left` };
+  if (pos <= 0) return { fraction: 0, label: starts ? `${starts.length} tracks` : null };
+  return { fraction: Math.min(1, pos / duration), label: `${track}${fmtCountdown(duration - pos)} left` };
 }

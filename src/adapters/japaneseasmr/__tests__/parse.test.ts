@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { AppError } from '../../../errors';
 import { LoadSession, type NetClient } from '../../../net/client';
 import { adapterFor } from '../../registry';
-import { compactPage, parseComments, parseItem, parseListing, parseMenu } from '../parse';
+import { tagSlug, tagsUrl } from '../index';
+import { compactPage, isListingUrl, parseComments, parseItem, parseListing, parseMenu } from '../parse';
 import { stripPage } from '../../../site/bridge';
 
 const fixtures = join(__dirname, 'fixtures');
@@ -15,6 +16,16 @@ describe('JapaneseASMR catalog parsers', () => {
     expect(menu.length).toBeGreaterThan(0);
     expect(menu.every((entry) => new URL(entry.url).hostname === 'japaneseasmr.com')).toBe(true);
     expect(new Set(menu.map((entry) => entry.url)).size).toBe(menu.length);
+  });
+
+  it('stacks tags the way the site documents (/tag/a+b/), with a query via WordPress tag=a+b', () => {
+    expect(tagSlug('https://japaneseasmr.com/tag/pure-love/')).toBe('pure-love');
+    expect(tagSlug('https://japaneseasmr.com/tag/%E9%AB%98%E9%87%8E%E9%9B%B6/')).toBe('%e9%ab%98%e9%87%8e%e9%9b%b6');
+    expect(tagSlug('https://japaneseasmr.com/tag/a+b/')).toBeUndefined();
+    expect(tagSlug('https://japaneseasmr.com/category/x/')).toBeUndefined();
+    expect(tagsUrl(['pure-love', 'blowjob-fellatio'])).toBe('https://japaneseasmr.com/tag/pure-love+blowjob-fellatio/');
+    expect(tagsUrl(['binaural'], 'whisper -2020')).toBe('https://japaneseasmr.com/?s=whisper%20-2020&tag=binaural');
+    expect(isListingUrl(tagsUrl(['a', 'b']))).toBe(true);
   });
 
   it('leaves index pages (tags, CV, circles, info, request, extended search) out of the menu', () => {

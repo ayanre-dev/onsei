@@ -4,6 +4,7 @@ import type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, Catalog
 import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
 import { catalogAdapter, openCheck, siteNet } from '../site';
+import { rememberTags } from './tags';
 import type { Item } from '../types';
 import { addItem, updateItem } from './library';
 
@@ -75,7 +76,9 @@ const offlineOf = (p: Offline): Offline => (p.offlineCopy != null ? { offlineCop
 export async function loadItemPage(url: string, opts: LoadOpts = {}): Promise<CatalogItem & Offline> {
   const a = need();
   const p = await page(url, opts);
-  return { ...a.catalog.parseItem(p.html, p.url), ...offlineOf(p) };
+  const item = a.catalog.parseItem(p.html, p.url);
+  rememberTags(item.tags);
+  return { ...item, ...offlineOf(p) };
 }
 
 /** One older comment page. Only on a tap ("Older comments"); cached like any page. */

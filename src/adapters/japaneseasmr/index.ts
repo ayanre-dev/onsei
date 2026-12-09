@@ -14,6 +14,28 @@ import {
 } from './policy';
 
 const BASE_URL = 'https://japaneseasmr.com/';
+
+/** `/tag/<slug>/` → slug, kept percent-encoded exactly as the site writes it. */
+export function tagSlug(url: string): string | undefined {
+  try {
+    const u = new URL(url);
+    const m = /^\/tag\/([^/+]+)\/?$/.exec(u.pathname);
+    return m ? m[1].toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Stacked tags, as the site documents: `/tag/a+b/` lists works with every tag. With a query too,
+ * WordPress's own `?s=…&tag=a+b` (same AND rule) is used. Exclusions ("-2020") stay in the query;
+ * the site's search handles them.
+ */
+export function tagsUrl(slugs: string[], query?: string): string {
+  const list = slugs.map((s) => s.toLowerCase()).join('+');
+  const q = query?.trim();
+  return q ? `${BASE_URL}?s=${encodeURIComponent(q)}&tag=${list}` : `${BASE_URL}tag/${list}/`;
+}
 const ALLOWED_HOSTS = ['japaneseasmr.com', 'www.japaneseasmr.com', 'challenges.cloudflare.com'];
 
 const japaneseasmr: SiteAdapter = {
@@ -31,6 +53,8 @@ const japaneseasmr: SiteAdapter = {
   catalog: {
     homeUrl: BASE_URL,
     searchUrl: (query) => `${BASE_URL}?s=${encodeURIComponent(query)}`,
+    tagSlug,
+    tagsUrl,
     allowedHosts: ALLOWED_HOSTS,
     listingCacheTtlMs: JAPANESE_ASMR_LISTING_CACHE_TTL_MS,
     itemCacheTtlMs: JAPANESE_ASMR_ITEM_CACHE_TTL_MS,

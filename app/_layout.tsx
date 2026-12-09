@@ -8,6 +8,7 @@ import { siteNet } from '../src/site';
 import { SiteWebView } from '../src/site/SiteWebView';
 import { library } from '../src/store/library';
 import { settings } from '../src/store/settings';
+import { tags } from '../src/store/tags';
 import { c } from '../src/theme';
 
 /**
@@ -36,7 +37,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     // Persisted rate-limit state (both clients) must be loaded before any request can be made.
-    Promise.all([settings.load(), library.load(), net.ready, siteNet.ready, setupPlayer()])
+    Promise.all([settings.load(), library.load(), tags.load(), net.ready, siteNet.ready, setupPlayer()])
       .catch((e) => console.warn('startup', e))
       .finally(() => setReady(true));
   }, []);

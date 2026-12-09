@@ -79,6 +79,7 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Airplane mode on, open an item with uncached images: "Image didn't load · Tap to retry" appears after one automatic retry; tap after reconnecting loads it.
 - [ ] Home screen shows the 音 icon.
 - [ ] Item: tap the circle, a CV name and a tag: each opens its list (title shows what was tapped), scrolls to more pages, back returns to the item. "+N more" expands the tags.
+- [ ] Search bar: after opening a few items, typing part of a tag suggests it; add two tags → Search lists works with both (`/tag/a+b/`). Add text too (e.g. `-2020`) → still filtered. Long-press a tag on an item adds it. Library rows show "Track N/M · … left".
 - [ ] Cloudflare check: only the check is visible; when it passes, the screen goes straight back to the app (black for a moment at most, never the site or its ads).
 
 ### M6: hardening
