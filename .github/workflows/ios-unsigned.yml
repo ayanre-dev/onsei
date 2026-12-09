@@ -1,6 +1,6 @@
 # Builds an UNSIGNED Onsei.ipa for sideloading (sign it yourself, e.g. with iloader).
 # Run it from GitHub → Actions → "iOS unsigned IPA" → Run workflow.
-# Manual-only on purpose: macOS runner minutes are billed at 10× on private repos.
+# Manual-only on purpose: each run takes ~20–40 min on a macOS runner.
 
 name: iOS unsigned IPA
 
