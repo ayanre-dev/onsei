@@ -21,13 +21,16 @@ import { bridge, cancelCheck, catalogAdapter, useCheck } from './index';
 type WebViewHandle = { injectJavaScript(js: string): void; reload(): void };
 const WebView = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebViewHandle> }>;
 
+const BLANK = { html: '<html><body></body></html>' };
 const allowedHosts = catalogAdapter?.catalog.allowedHosts ?? [];
 
 export function SiteWebView() {
   const ref = useRef<WebViewHandle>(null);
-  const [src, setSrcState] = useState('about:blank');
-  const srcRef = useRef('about:blank');
-  const setSrc = (u: string) => {
+  // null = blank page. Never pass `about:blank` as a uri: react-native-webview treats any
+  // host-less URL as a file and WKWebView throws ("about:blank is not a file URL"), killing the app.
+  const [src, setSrcState] = useState<string | null>(null);
+  const srcRef = useRef<string | null>(null);
+  const setSrc = (u: string | null) => {
     srcRef.current = u;
     setSrcState(u);
   };
@@ -68,7 +71,7 @@ export function SiteWebView() {
       )}
       <WebView
         ref={ref}
-        source={{ uri: src }}
+        source={src ? { uri: src } : BLANK}
         style={{ flex: 1, backgroundColor: c.bg }}
         originWhitelist={['https://*', 'about:*']}
         onShouldStartLoadWithRequest={onShouldStart}
@@ -89,7 +92,7 @@ export function SiteWebView() {
         onContentProcessDidTerminate={() => {
           loaded.current = false;
           bridge.onLoadFailed('In-app browser stopped');
-          setSrc('about:blank');
+          setSrc(null);
         }}
       />
     </View>
