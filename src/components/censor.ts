@@ -11,9 +11,9 @@ export const THUMB_ASPECT = 4 / 3;
  * Frames that follow an image's real shape stay between 3:4 (a bit tall) and 2:1 (wide), so an
  * odd image can never stretch the layout; anything outside is cropped to fit (contentFit cover).
  */
-export function clampAspect(aspect: number): number {
+export function clampAspect(aspect: number, min = 0.75, max = 2): number {
   if (!Number.isFinite(aspect) || aspect <= 0) return THUMB_ASPECT;
-  return Math.min(2, Math.max(0.75, aspect));
+  return Math.min(max, Math.max(min, aspect));
 }
 
 export type CensorLevel = { kind: 'none' } | { kind: 'clear' } | { kind: 'mosaic'; blocks: number };

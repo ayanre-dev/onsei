@@ -86,6 +86,24 @@ describe('JapaneseASMR catalog parsers', () => {
     expect(parseComments(stripPage(readFixture('item-1.html')), url)).toEqual(comments);
   });
 
+  it('reads the description: text with line breaks, headings and images, in page order', () => {
+    const { description } = parseItem(readFixture('item-1.html'), 'https://japaneseasmr.com/152833/');
+    expect(description).toBeDefined();
+    const images = description!.filter((b) => b.kind === 'image');
+    expect(images[0]).toEqual({ kind: 'image', url: 'https://img.weeabo0.xyz/images/e1cb54764d9fa2d095a4e41582c99d0e.jpg' });
+    expect(new Set(images.map((b) => (b.kind === 'image' ? b.url : ''))).size).toBe(images.length);
+    const texts = description!.filter((b) => b.kind === 'text').map((b) => (b.kind === 'text' ? b.text : ''));
+    expect(texts.some((t) => t.startsWith('人気同人声優を演じた高野零さんの\n直筆サイン色紙'))).toBe(true);
+    expect(description).toContainEqual({ kind: 'heading', text: 'クレジット' });
+    // No placeholder data: images.
+    expect(images.every((b) => b.kind === 'image' && b.url.startsWith('https://'))).toBe(true);
+  });
+
+  it('has no description when the page has no description section', () => {
+    const page = `<h1>T</h1><video data-poster="https://pic.example/x.jpg"><source src="https://v.example/a.m3u8"></video>`;
+    expect(parseItem(page, 'https://japaneseasmr.com/1/').description).toBeUndefined();
+  });
+
   it('keeps line breaks inside a comment and reports no comments as an empty list', () => {
     const page = (list: string) =>
       `<h1>T</h1><video data-poster="https://pic.example/x.jpg"><source src="https://v.example/a.m3u8"></video>${list}`;

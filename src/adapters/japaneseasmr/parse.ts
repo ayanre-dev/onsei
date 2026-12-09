@@ -6,6 +6,7 @@ import type {
   CatalogItem,
   CatalogListing,
   CatalogMenuEntry,
+  DescriptionBlock,
 } from '../types';
 
 interface HtmlNode {
@@ -250,13 +251,54 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
   );
 
   const chapters = parseChapters(root);
+  const description = readDescription(root, pageUrl);
   return {
     title,
     mediaUrl,
     ...(thumb ? { thumb } : {}),
     ...(chapters ? { chapters } : {}),
+    ...(description ? { description } : {}),
     comments: readComments(root, pageUrl),
   };
+}
+
+/**
+ * The work's description (the "作品内容" section, `#jp-desc`; `#englishDesc` if that's missing):
+ * text blocks, small headings and images, in page order. Undefined when the page has none.
+ */
+function readDescription(root: HtmlNode, pageUrl: string): DescriptionBlock[] | undefined {
+  const box =
+    descendants(root, (node) => node.attrs.id === 'jp-desc')[0] ??
+    descendants(root, (node) => node.attrs.id === 'englishDesc')[0];
+  if (!box) return undefined;
+
+  const blocks: DescriptionBlock[] = [];
+  const seenImages = new Set<string>();
+  const visit = (node: HtmlNode) => {
+    if (node.tag === 'img') {
+      const src = [node.attrs['data-src'], node.attrs['data-lazy-src'], node.attrs.src]
+        .map((s) => absoluteUrl(s ?? '', pageUrl))
+        .find((s) => s !== undefined);
+      if (src && !seenImages.has(src)) {
+        seenImages.add(src);
+        blocks.push({ kind: 'image', url: src });
+      }
+      return;
+    }
+    if (/^h[1-6]$/.test(node.tag)) {
+      const text = textContent(node);
+      if (text) blocks.push({ kind: 'heading', text });
+      return;
+    }
+    if (hasClass(node, 'c-productContent__text') || node.tag === 'p') {
+      const text = blockText(node);
+      if (text) blocks.push({ kind: 'text', text });
+      return;
+    }
+    node.children.forEach(visit);
+  };
+  visit(box);
+  return blocks.length ? blocks : undefined;
 }
 
 /** A comment page (`/<id>/comment-page-N/`) is the same post page with a different comment page. */
@@ -333,6 +375,8 @@ function keepForParsers(node: HtmlNode): boolean {
     node.tag === 'source' ||
     (node.tag === 'meta' && node.attrs.property?.toLowerCase() === 'og:image') ||
     id === 'menu-slide-in' ||
+    id === 'jp-desc' ||
+    id === 'englishDesc' ||
     hasClass(node, 'site-archive-posts') ||
     (node.tag === 'a' && hasClass(node, 'next')) ||
     (node.tag === 'table' && id === 'plyr-chapter-playlist') ||

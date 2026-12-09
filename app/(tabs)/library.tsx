@@ -2,9 +2,17 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '../../src/components/Thumb';
+import { isCatalogPage } from '../../src/store/catalog';
 import { addItem, library, removeItem } from '../../src/store/library';
+import type { Item } from '../../src/types';
 import { useStore } from '../../src/store/createStore';
 import { c, pad, radius } from '../../src/theme';
+
+/** Site items open their item screen (description, chapters, comments, Play); direct links have only the player. */
+function openItem(item: Item) {
+  if (isCatalogPage(item.url)) router.push({ pathname: '/item', params: { url: item.url } });
+  else router.push(`/player/${item.id}`);
+}
 
 export default function Library() {
   const items = useStore(library, (s) => s.items);
@@ -19,7 +27,7 @@ export default function Library() {
     }
     const item = addItem(u);
     setUrl('');
-    router.push(`/player/${item.id}`);
+    openItem(item);
   };
 
   return (
@@ -50,7 +58,7 @@ export default function Library() {
         renderItem={({ item }) => (
           <Pressable
             style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}
-            onPress={() => router.push(`/player/${item.id}`)}
+            onPress={() => openItem(item)}
             onLongPress={() =>
               Alert.alert('Remove?', item.title, [
                 { text: 'Cancel', style: 'cancel' },
@@ -59,7 +67,7 @@ export default function Library() {
             }
           >
             {item.thumb ? (
-              <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => router.push(`/player/${item.id}`)} />
+              <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => openItem(item)} />
             ) : null}
             <View style={{ flex: 1 }}>
             <Text style={[s.title, item.gone && { color: c.faint }]} numberOfLines={2}>

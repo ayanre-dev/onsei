@@ -53,8 +53,16 @@ export interface CatalogComments {
   olderUrl?: string;
 }
 
+/** One piece of an item's description, in page order. */
+export type DescriptionBlock =
+  | { kind: 'text'; text: string }
+  | { kind: 'heading'; text: string }
+  | { kind: 'image'; url: string };
+
 export interface CatalogItem extends ResolvedItem {
   thumb?: string;
+  /** The work's description from its page (text, headings, images). */
+  description?: DescriptionBlock[];
   /** The comment page shown on the item page itself (no extra request). */
   comments?: CatalogComments;
 }

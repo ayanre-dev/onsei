@@ -41,6 +41,8 @@ async function page(url: string, opts: LoadOpts): Promise<{ html: string; url: s
 }
 
 export const hasCatalog = () => catalogAdapter != null;
+/** A page of the catalog site (it has an item screen), as opposed to a pasted direct audio link. */
+export const isCatalogPage = (url: string) => catalogAdapter?.matches(url) ?? false;
 export const homeUrl = () => need().catalog.homeUrl;
 export const searchUrl = (q: string) => need().catalog.searchUrl(q);
 export const siteName = () => (catalogAdapter ? new URL(catalogAdapter.catalog.homeUrl).hostname : '');

@@ -1,4 +1,4 @@
-// One catalog item: thumbnail, title, chapters, comments, Play and Add to Library.
+// One catalog item: thumbnail, title, description, chapters, comments, Play and Add to Library.
 // Opening it is one page request (cached 6 h). Play adds no request of its own: the player
 // then makes the single playlist probe.
 
@@ -6,6 +6,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Comments } from '../src/components/Comments';
+import { Description } from '../src/components/Description';
 import { ErrorBanner } from '../src/components/ErrorBanner';
 import { OfflineNote } from '../src/components/OfflineNote';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
@@ -120,6 +121,13 @@ export default function ItemScreen() {
           <Text style={s.secondaryText}>{saved ? 'In Library' : 'Add to Library'}</Text>
         </Pressable>
       </View>
+
+      {item?.description ? (
+        <>
+          <Text style={s.section}>Description</Text>
+          <Description key={url} blocks={item.description} title={title} />
+        </>
+      ) : null}
 
       <Text style={s.section}>Chapters</Text>
       {chapters.length > 1 ? (
