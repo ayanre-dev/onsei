@@ -1,13 +1,13 @@
 // What the Browse and Item screens call. One page request per user action, always via siteNet.
 
-import type { CatalogComments, CatalogItem, CatalogListing, CatalogMenuEntry } from '../adapters/types';
+import type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry } from '../adapters/types';
 import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
 import { catalogAdapter, openCheck, siteNet } from '../site';
 import type { Item } from '../types';
 import { addItem, updateItem } from './library';
 
-export type { CatalogComments, CatalogItem, CatalogListing, CatalogMenuEntry };
+export type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry };
 
 /** Set when the device is offline and a saved copy was shown instead (ms it was saved; 0 = unknown). */
 export interface Offline {

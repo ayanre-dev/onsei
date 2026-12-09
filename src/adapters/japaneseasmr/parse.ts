@@ -4,6 +4,7 @@ import type {
   CatalogComment,
   CatalogComments,
   CatalogItem,
+  CatalogLink,
   CatalogListing,
   CatalogMenuEntry,
   DescriptionBlock,
@@ -243,7 +244,7 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
   const chapters = parseChapters(root);
   const description = readDescription(root, pageUrl);
   const gallery = readGallery(root, pageUrl, thumb, description);
-  const info = readInfo(root);
+  const info = readInfo(root, pageUrl);
   return {
     title,
     mediaUrl,
@@ -310,11 +311,19 @@ function readGallery(root: HtmlNode, pageUrl: string, cover: string | undefined,
   return [...new Set(all)];
 }
 
+function dedupeLinks(links: CatalogLink[]): CatalogLink[] {
+  const seen = new Set<string>();
+  return links.filter((l) => !seen.has(l.url) && Boolean(seen.add(l.url)));
+}
+
 /**
  * RJ code, circle and voice actors. `p#work_title_jp` reads "[date][Circle] Title [RJ01234567]";
  * `p#voice_actors` reads "CV: Name, Name".
  */
-function readInfo(root: HtmlNode): { rj?: string; circle?: string; cv?: string } {
+function readInfo(
+  root: HtmlNode,
+  pageUrl: string,
+): { rj?: string; circle?: string; circleUrl?: string; cv?: string; cvLinks?: CatalogLink[]; tags?: CatalogLink[] } {
   const byId = (id: string) => {
     const n = descendants(root, (c) => c.attrs.id === id)[0];
     return n ? textContent(n) : '';
@@ -324,10 +333,39 @@ function readInfo(root: HtmlNode): { rj?: string; circle?: string; cv?: string }
     descendants(root, (n) => n.tag === 'p' && /^RJ Code:/i.test(textContent(n))).map((n) => textContent(n).match(/\b([RBV]J\d{6,8})\b/i))[0])?.[1];
   const circle = workTitle.match(/^\s*\[[^\]]*\]\s*\[([^\]]+)\]/)?.[1]?.trim();
   const cv = byId('voice_actors').replace(/^\s*CV\s*[:：]\s*/i, '').trim();
+
+  // Tags: the "Tags:" line under the post (a[rel~=tag] inside p.post-tags).
+  const links = (box: HtmlNode | undefined, rel: string): CatalogLink[] =>
+    box
+      ? descendants(box, (n) => n.tag === 'a' && (n.attrs.rel ?? '').split(/\s+/).includes(rel)).flatMap((n) => {
+          const url = absoluteUrl(n.attrs.href ?? '', pageUrl, true);
+          const label = textContent(n);
+          return url && label ? [{ label, url }] : [];
+        })
+      : [];
+  const tagBox = descendants(root, (n) => hasClass(n, 'post-tags'))[0];
+  const tags = dedupeLinks(links(tagBox, 'tag'));
+  // Circle: the category link in the post's tagline with the circle's name.
+  const tagline = descendants(root, (n) => hasClass(n, 'entry-tagline'))[0];
+  const norm = (t: string) => t.trim().toLowerCase();
+  const circleUrl = circle ? links(tagline, 'category').find((l) => norm(l.label) === norm(circle))?.url : undefined;
+  // Voice actors: each name that is also a tag links to that tag's listing.
+  const cvLinks = cv
+    ? cv
+        .split(/\s*[,、，/／&]\s*/)
+        .filter(Boolean)
+        .flatMap((name) => {
+          const hit = tags.find((t) => norm(t.label) === norm(name));
+          return hit ? [{ label: name, url: hit.url }] : [];
+        })
+    : [];
   return {
     ...(rj ? { rj: rj.toUpperCase() } : {}),
     ...(circle ? { circle } : {}),
+    ...(circleUrl ? { circleUrl } : {}),
     ...(cv ? { cv } : {}),
+    ...(cvLinks.length ? { cvLinks } : {}),
+    ...(tags.length ? { tags } : {}),
   };
 }
 
@@ -448,6 +486,7 @@ function keepForParsers(node: HtmlNode): boolean {
     id === 'voice_actors' ||
     (node.tag === 'p' && /^\s*RJ Code:/i.test(node.text)) ||
     hasClass(node, 'fotorama') ||
+    (node.tag === 'p' && (hasClass(node, 'post-tags') || hasClass(node, 'entry-tagline'))) ||
     id === 'menu-slide-in' ||
     id === 'jp-desc' ||
     id === 'englishDesc' ||
@@ -460,7 +499,7 @@ function keepForParsers(node: HtmlNode): boolean {
 }
 
 /** Attributes no parser reads; dropped to save space. */
-const DROP_ATTRS = new Set(['style', 'srcset', 'data-srcset', 'sizes', 'decoding', 'loading', 'aria-label', 'role', 'rel', 'width', 'height', 'data-ll-status']);
+const DROP_ATTRS = new Set(['style', 'srcset', 'data-srcset', 'sizes', 'decoding', 'loading', 'aria-label', 'role', 'width', 'height', 'data-ll-status']);
 const SKIP_TAGS = new Set(['script', 'style', 'svg', 'noscript', 'iframe', 'br']);
 
 const escText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

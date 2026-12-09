@@ -69,6 +69,15 @@ describe('JapaneseASMR catalog parsers', () => {
     expect(new Set(item.gallery).size).toBe(item.gallery?.length);
   });
 
+  it('links the circle, each voice actor and every tag to their site listings', () => {
+    const item = parseItem(readFixture('item-1.html'), 'https://japaneseasmr.com/152833/');
+    expect(item.circleUrl).toBe('https://japaneseasmr.com/category/clover-voice/');
+    expect(item.cvLinks).toEqual([{ label: '高野零', url: 'https://japaneseasmr.com/tag/%e9%ab%98%e9%87%8e%e9%9b%b6/' }]);
+    expect(item.tags?.length).toBeGreaterThan(10);
+    expect(item.tags).toContainEqual({ label: 'Co-sleeping', url: 'https://japaneseasmr.com/tag/co-sleeping/' });
+    expect(item.tags?.every((t) => new URL(t.url).hostname === 'japaneseasmr.com')).toBe(true);
+  });
+
   it('finds the cover without the player script (raw server page) and reads a raw fotorama gallery', () => {
     const raw = readFixture('item-1.html').replace(/ data-poster="[^"]*"/g, '');
     expect(parseItem(raw, 'https://japaneseasmr.com/152833/').thumb).toBe('https://pic.weeabo0.xyz/RJ01780317_img_main.jpg');

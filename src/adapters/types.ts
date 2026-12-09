@@ -59,6 +59,12 @@ export type DescriptionBlock =
   | { kind: 'heading'; text: string }
   | { kind: 'image'; url: string };
 
+/** A label and the site listing it opens (circle, voice actor, tag). */
+export interface CatalogLink {
+  label: string;
+  url: string;
+}
+
 export interface CatalogItem extends ResolvedItem {
   thumb?: string;
   /** Cover plus the work's other images, in gallery order (the cover first). */
@@ -67,8 +73,14 @@ export interface CatalogItem extends ResolvedItem {
   rj?: string;
   /** Circle (the maker). */
   circle?: string;
+  /** The circle's listing on the site, when the page links it. */
+  circleUrl?: string;
   /** Voice actors, as the page lists them. */
   cv?: string;
+  /** Each voice actor with their listing (a tag page), when the page links it. */
+  cvLinks?: CatalogLink[];
+  /** The work's tags, each with its listing. */
+  tags?: CatalogLink[];
   /** The work's description from its page (text, headings, images). */
   description?: DescriptionBlock[];
   /** The comment page shown on the item page itself (no extra request). */

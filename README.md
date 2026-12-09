@@ -78,6 +78,7 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Gallery strip under the cover; tapping an image (or the cover) opens the viewer: swipe, pinch to zoom, swipe down or Done to close. Censor applies.
 - [ ] Airplane mode on, open an item with uncached images: "Image didn't load · Tap to retry" appears after one automatic retry; tap after reconnecting loads it.
 - [ ] Home screen shows the 音 icon.
+- [ ] Item: tap the circle, a CV name and a tag: each opens its list (title shows what was tapped), scrolls to more pages, back returns to the item. "+N more" expands the tags.
 - [ ] Cloudflare check: only the check is visible; when it passes, the screen goes straight back to the app (black for a moment at most, never the site or its ads).
 
 ### M6: hardening

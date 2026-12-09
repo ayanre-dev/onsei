@@ -12,10 +12,13 @@ import { GalleryStrip, GalleryViewer } from '../src/components/Gallery';
 import { OfflineNote } from '../src/components/OfflineNote';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
-import { type CatalogItem, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
+import { type CatalogItem, type CatalogLink, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
 import { useStore } from '../src/store/createStore';
 import { library } from '../src/store/library';
 import { c, pad, radius } from '../src/theme';
+
+/** Tags shown before "+N more". */
+const TAGS_SHOWN = 10;
 
 const fmt = (sec: number) => {
   const s = Math.max(0, Math.floor(sec));
@@ -71,10 +74,11 @@ export default function ItemScreen() {
   const title = item?.title ?? saved?.title ?? '';
   const thumb = item?.thumb ?? saved?.thumb ?? cardThumb;
   const gallery = item?.gallery ?? (thumb ? [thumb] : []);
-  const meta = [
-    item?.circle ? { label: 'Circle', value: item.circle } : null,
-    item?.cv ? { label: 'CV', value: item.cv } : null,
-  ].filter((m): m is { label: string; value: string } => m !== null);
+  const [allTags, setAllTags] = useState(false);
+  const openList = (link: CatalogLink, prefix: string) =>
+    router.push({ pathname: '/list', params: { url: link.url, title: prefix ? `${prefix}: ${link.label}` : link.label } });
+  const tags = item?.tags ?? [];
+  const shownTags = allTags ? tags : tags.slice(0, TAGS_SHOWN);
   const chapters = item?.chapters ?? saved?.chapters ?? [];
 
   const play = () => {
@@ -125,16 +129,55 @@ export default function ItemScreen() {
         <View style={[s.bar, { width: '70%', marginTop: 16 }]} />
       )}
 
-      {meta.length ? (
+      {item?.circle || item?.cv ? (
         <View style={s.meta}>
-          {meta.map((m) => (
-            <View key={m.label} style={s.metaRow}>
-              <Text style={s.metaLabel}>{m.label}</Text>
-              <Text style={s.metaValue} selectable numberOfLines={2}>
-                {m.value}
-              </Text>
+          {item.circle ? (
+            <View style={s.metaRow}>
+              <Text style={s.metaLabel}>Circle</Text>
+              <View style={s.metaValues}>
+                {item.circleUrl ? (
+                  <Pressable onPress={() => openList({ label: item.circle!, url: item.circleUrl! }, 'Circle')} hitSlop={6}>
+                    <Text style={[s.metaValue, s.link]}>{item.circle}</Text>
+                  </Pressable>
+                ) : (
+                  <Text style={s.metaValue}>{item.circle}</Text>
+                )}
+              </View>
             </View>
+          ) : null}
+          {item.cv ? (
+            <View style={s.metaRow}>
+              <Text style={s.metaLabel}>CV</Text>
+              <View style={s.metaValues}>
+                {item.cvLinks?.length ? (
+                  item.cvLinks.map((l) => (
+                    <Pressable key={l.url} onPress={() => openList(l, 'CV')} hitSlop={6}>
+                      <Text style={[s.metaValue, s.link]}>{l.label}</Text>
+                    </Pressable>
+                  ))
+                ) : (
+                  <Text style={s.metaValue}>{item.cv}</Text>
+                )}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {tags.length ? (
+        <View style={s.tags}>
+          {shownTags.map((t) => (
+            <Pressable key={t.url} style={s.tag} onPress={() => openList(t, '')}>
+              <Text style={s.tagText} numberOfLines={1}>
+                {t.label}
+              </Text>
+            </Pressable>
           ))}
+          {tags.length > TAGS_SHOWN ? (
+            <Pressable style={[s.tag, s.tagMore]} onPress={() => setAllTags((v) => !v)}>
+              <Text style={s.tagText}>{allTags ? 'Show less' : `+${tags.length - TAGS_SHOWN} more`}</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
@@ -209,9 +252,23 @@ const s = StyleSheet.create({
   },
   rjText: { color: c.text, fontSize: 12, fontWeight: '600', letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
   meta: { marginTop: 10, gap: 4 },
-  metaRow: { flexDirection: 'row', gap: 10 },
-  metaLabel: { color: c.muted, fontSize: 13, width: 48 },
-  metaValue: { color: c.accent, fontSize: 13, flex: 1 },
+  metaRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  metaLabel: { color: c.muted, fontSize: 13, width: 48, lineHeight: 20 },
+  metaValues: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
+  metaValue: { color: c.accent, fontSize: 13, lineHeight: 20 },
+  link: { color: c.text, textDecorationLine: 'underline', textDecorationColor: c.faint },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  tag: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: c.raised,
+    borderColor: c.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    maxWidth: '100%',
+  },
+  tagMore: { backgroundColor: c.surface },
+  tagText: { color: c.accent, fontSize: 12 },
   title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 16, lineHeight: 26 },
   bar: { height: 14, borderRadius: 4, backgroundColor: c.surface },
   actions: { flexDirection: 'row', gap: 10, marginTop: 20 },

@@ -63,6 +63,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
         <Stack.Screen name="item" options={{ title: '' }} />
+        <Stack.Screen name="list" options={{ title: '' }} />
         <Stack.Screen name="player/[id]" options={{ title: '' }} />
       </Stack>
       {/* One in-app browser for the whole app: hidden unless a Cloudflare check is showing. */}
