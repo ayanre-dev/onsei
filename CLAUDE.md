@@ -24,6 +24,8 @@ If a task seems to require breaking one of these, stop and ask the user instead.
 
 ## Status (2026-12-09)
 
+- **Since the first device run:** fixed the relaunch crash (D40), chapters from the site's track-list table, mini player above the tabs, mosaic censor (D41), comments (D42), offline saved pages (D43). Needs a new build.
+
 - **Done in code, verified on Windows** (`npm run check` green, 87 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`), and M5 in code: parsers, HLS playback (D33), WebView bridge + `siteNet` + Cloudflare-check overlay (`src/site/`), tabs (Browse / Library / Settings), item screen, thumbnail censor.
 - **Not yet verified on a device:** everything in M1's and M4's "Done when" lists that needs an iPhone (background audio, lock screen, interruptions, RNTP 4.1.2 on the New Architecture with RN 0.88). Needs a dev build: see M1.6.
 - **Left for M5:** 5.0a terms/robots check (user, in their browser), a new dev build (5.1 added native modules: `react-native-webview`, `expo-image`, slider), and the 5.7 live device test. M6 is device-only and not started.
@@ -296,7 +298,7 @@ Goal: browse the site as **native screens** (menu, lists of items with thumbnail
 How requests flow:
 - **Pages** (menu, listings, search, item pages): `siteNet = createNetClient({ fetch: webviewFetch, … })`. `webviewFetch(url)` runs `fetch(url, { credentials: 'include' })` *inside* the WebView page and posts back `{ status, headers, text }`. Same limits as everything else: policy `minIntervalMs: 3000`, `dailyBudget: 200`, the breaker on 429/5xx, and the network log.
 - **Cloudflare challenge** (a 403/503 response with a `cf-mitigated: challenge` header or challenge HTML): `ChallengeError`. Never retried in code. The UI shows the WebView full screen on that URL with "Complete the check to continue". When the page loads normally, the WebView is hidden and the user's action is retried **once**.
-- **Thumbnails**: `expo-image` straight from the image host (see 5.0c), with the blur setting applied.
+- **Thumbnails**: `expo-image` straight from the image host (see 5.0c), with the censor setting applied (mosaic, D41).
 - **Audio**: native player, after a probe through the main `net` client (see 5.0b).
 - **Never** copy cookies out of the WebView, never solve or automate the challenge, never prefetch pages or images that aren't on screen.
 
@@ -323,7 +325,7 @@ How requests flow:
    - States: loading skeleton, `ChallengeError` → the check screen, breaker/budget → the existing banner with countdown.
 5.6 **Thumbnail censor** (Settings → slider from 0 to 100 %, default 100 %, persisted):
    - `src/components/Thumb.tsx`: one component used everywhere a thumbnail shows.
-   - 0 % = clear; 1–99 % = `blurRadius = round(pct / 100 × 40)` on `expo-image`; 100 % = no image at all, a grey tile with the title's first letter (the image isn't even downloaded).
+   - 0 % = clear; 1–99 % = a mosaic of square blocks (16 across at 1 %, ~7 at 50 %, 3 at 99 %; D41); 100 % = no image at all, a grey tile with the title's first letter (the image isn't even downloaded).
    - Long-press a thumbnail to peek at it clear for as long as you hold.
    - Lock-screen / Now Playing artwork is sent only when the setting is 0 %.
 5.7 Live test on device: open Browse, scroll one category for 2 pages, open 1 item and play it. Read the network log, then stop and review with the user before going further.
@@ -389,3 +391,7 @@ Decisions made to fill gaps or resolve conflicts in `onsei.md`. Change only with
 | D37 | The "Stream on cellular" switch applies to audio only; site pages load on cellular. | Pages are small and each is a user action; the switch's name says streaming. |
 | D38 | `src/site/bridge.ts` contains a `fetch(` call **inside a JavaScript string** injected into the WebView page. It is the one allowed exception to "only `client.ts` calls fetch": it runs in the browser, and it is only ever invoked as the `fetch` of `siteNet`, behind the full §2.2 pipeline. | The M2 grep check will show this line; it is not a native request. |
 | D39 | Two NetClients (`net` for native requests, `siteNet` for WebView pages) persist under separate keys (`onsei:net:*` and `onsei:site:net:*`, via `prefixedKV`). Settings shows both logs merged and resets both breakers. | Sharing keys would let one client's write-through overwrite the other's breaker/budget state. |
+| D40 | The site WebView never gets `about:blank` (or any host-less URL) as `source.uri`; its blank state is an `html` source. | react-native-webview sends host-less URLs to `loadFileURL`, which throws on iOS and killed the app on relaunch (seen in the simulator log, 2026-12-09). |
+| D41 | Censor 1–99 % is a mosaic, not a blur: expo-image decodes the thumbnail small and computes a blurhash natively, and `censor.ts` samples it at block centres (16 → 3 blocks across). No new library (Skia was offered; user chose this). 100 % still downloads nothing. | User wants it unreadable at ~50 %, not soft. A blurhash has at most 9×9 components, so even 1 % stays a coarse mosaic. |
+| D42 | Comments: the item page's own comment page is shown with no extra request; older comment pages (`/<id>/comment-page-N/`) load one per tap on "Older comments", through `siteNet`, cached like any page. | Same "one page per user action" rule as listings. |
+| D43 | Offline, a site page that was opened before is shown from the page cache (`staleIfOffline`, even if expired) with an "Offline · saved copy" note. Zero requests; nothing refreshes it automatically when the network returns. Audio is not cached for offline (rule 6: no bulk download). | Reading what you already opened costs the site nothing. |

@@ -80,6 +80,8 @@ export interface GetOptions {
   cache?: boolean;
   /** Skip a fresh cache entry (re-resolve of an expired signed URL). */
   bypassCache?: boolean;
+  /** Offline: answer with a saved (even expired) copy instead of OfflineError. Sends nothing. */
+  staleIfOffline?: boolean;
   /** Return the body as bytes instead of text. */
   bytes?: boolean;
   policy?: Partial<Policy>;
@@ -92,6 +94,10 @@ export interface NetResponse {
   text?: string;
   bytes?: Uint8Array;
   fromCache: boolean;
+  /** Served from an expired saved copy because the device is offline. */
+  stale?: boolean;
+  /** When the cached copy was downloaded (ms), for cached responses. */
+  savedAt?: number;
   /** Sent a Range header but the server answered 200; the body was NOT downloaded. */
   rangeIgnored: boolean;
 }
@@ -161,7 +167,11 @@ export function createNetClient(deps: NetDeps) {
 
       // Connectivity
       const conn = await deps.connectivity();
-      if (!conn.online) throw offline();
+      if (!conn.online) {
+        const saved = opts.cache && opts.staleIfOffline ? cache.peek(url) : undefined;
+        if (saved) return { ...cachedResponse(saved), stale: true };
+        throw offline();
+      }
       if (conn.cellular && !deps.allowCellular()) throw cellularDisabled();
 
       // Breaker
@@ -292,8 +302,9 @@ export function createNetClient(deps: NetDeps) {
     }
   }
 
-  function cachedResponse(c: { url: string; status: number; text: string; contentType: string | null }): NetResponse {
+  function cachedResponse(c: { url: string; status: number; text: string; contentType: string | null; savedAt?: number }): NetResponse {
     return {
+      ...(c.savedAt ? { savedAt: c.savedAt } : {}),
       status: c.status,
       url: c.url,
       header: (n) => (n.toLowerCase() === 'content-type' ? c.contentType : null),

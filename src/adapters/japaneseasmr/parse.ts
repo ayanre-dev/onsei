@@ -1,6 +1,8 @@
 import { parseError } from '../../errors';
 import type { Chapter } from '../../types';
 import type {
+  CatalogComment,
+  CatalogComments,
   CatalogItem,
   CatalogListing,
   CatalogMenuEntry,
@@ -30,7 +32,10 @@ const VOID_TAGS = new Set([
   'wbr',
 ]);
 
-const SITE_HOSTS = new Set(['japaneseasmr.com', 'www.japaneseasmr.com']);
+/** U+2028 LINE SEPARATOR: marks a <br> inside text. */
+const LINE_BREAK = '\u2028';
+
+const SITE_HOSTS =new Set(['japaneseasmr.com', 'www.japaneseasmr.com']);
 
 function decodeEntities(value: string): string {
   return value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity, code: string) => {
@@ -94,6 +99,10 @@ function parseHtml(html: string): HtmlNode {
         closing.lastIndex = cursor;
         const end = closing.exec(html);
         cursor = end ? closing.lastIndex : html.length;
+      } else if (tag === 'br') {
+        // Kept in text order (children lose their position relative to text). \s matches it,
+        // so textContent() still turns it into a space; blockText() turns it into a newline.
+        stack[stack.length - 1].text += LINE_BREAK;
       } else if (!VOID_TAGS.has(tag) && !/\/\s*>$/.test(opening[0])) {
         stack.push(node);
       }
@@ -241,7 +250,75 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
   );
 
   const chapters = parseChapters(root);
-  return { title, mediaUrl, ...(thumb ? { thumb } : {}), ...(chapters ? { chapters } : {}) };
+  return {
+    title,
+    mediaUrl,
+    ...(thumb ? { thumb } : {}),
+    ...(chapters ? { chapters } : {}),
+    comments: readComments(root, pageUrl),
+  };
+}
+
+/** A comment page (`/<id>/comment-page-N/`) is the same post page with a different comment page. */
+export function parseComments(html: string, pageUrl: string): CatalogComments {
+  return readComments(parseHtml(html), pageUrl);
+}
+
+/** Text with paragraph and line breaks kept (comments are short, multi-line notes). */
+function blockText(node: HtmlNode): string {
+  // Source newlines are just whitespace; real breaks are <br> (LINE_BREAK, see parseHtml) and <p>.
+  const walk = (n: HtmlNode): string => {
+    const inner = `${n.text}${n.children.map(walk).join('')}`;
+    return n.tag === 'p' || n.tag === 'div' ? `${inner}${LINE_BREAK}` : inner;
+  };
+  return walk(node)
+    .replace(/[^\S\u2028]+/g, ' ')
+    .split(LINE_BREAK)
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * WordPress comments: `ol.comment-list > li.comment.depth-N` with replies nested in `ul.children`.
+ * Flattened in page order (replies right after their parent) with their depth.
+ * The post page shows the NEWEST comment page; "« Previous" links to the older one.
+ * No comment list → no comments (an empty list, not an error).
+ */
+function readComments(root: HtmlNode, pageUrl: string): CatalogComments {
+  const list = descendants(root, (node) => node.tag === 'ol' && hasClass(node, 'comment-list'))[0];
+  const items: CatalogComment[] = [];
+  if (list) {
+    for (const li of descendants(list, (node) => node.tag === 'li' && hasClass(node, 'comment'))) {
+      const body = li.children.find((node) => hasClass(node, 'comment-body')) ?? li;
+      const own = (pred: (n: HtmlNode) => boolean) =>
+        descendants(body, pred).find((n) => !descendants(n, (x) => x !== n && x.tag === 'li').length);
+      const content = own((n) => hasClass(n, 'comment-content'));
+      const text = content ? blockText(content) : '';
+      if (!text) continue;
+      const author = own((n) => hasClass(n, 'fn'));
+      const time = own((n) => n.tag === 'time');
+      const depth = Number(/(?:^|\s)depth-(\d+)/.exec(li.attrs.class ?? '')?.[1] ?? '1');
+      items.push({
+        id: li.attrs.id ?? `c${items.length}`,
+        author: (author ? textContent(author) : '') || 'Anonymous',
+        ...(time?.attrs.datetime ? { date: time.attrs.datetime } : {}),
+        text,
+        depth: Number.isFinite(depth) && depth > 0 ? depth : 1,
+      });
+    }
+  }
+
+  const nav = descendants(root, (node) => node.tag === 'nav' && hasClass(node, 'comment-navigation'))[0];
+  const prev = nav ? descendants(nav, (node) => node.tag === 'a' && hasClass(node, 'prev'))[0] : undefined;
+  let olderUrl = prev ? absoluteUrl(prev.attrs.href ?? '', pageUrl, true) : undefined;
+  if (olderUrl) {
+    const u = new URL(olderUrl);
+    u.hash = '';
+    olderUrl = u.href;
+  }
+  return { items, ...(olderUrl ? { olderUrl } : {}) };
 }
 
 /** "01:10:02" / "7:36" → seconds. */

@@ -90,7 +90,7 @@ export default function Settings() {
             <Text style={s.value}>{draft}%</Text>
           </View>
           <Text style={s.hint}>
-            {draft === 0 ? 'Clear' : draft >= 100 ? 'Hidden: images are not downloaded' : 'Blurred'} · long-press a
+            {draft === 0 ? 'Clear' : draft >= 100 ? 'Hidden: images are not downloaded' : 'Pixelated'} · long-press a
             thumbnail to peek
           </Text>
           <Slider

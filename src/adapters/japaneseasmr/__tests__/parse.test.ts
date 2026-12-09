@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { AppError } from '../../../errors';
 import { LoadSession, type NetClient } from '../../../net/client';
 import { adapterFor } from '../../registry';
-import { parseItem, parseListing, parseMenu } from '../parse';
+import { parseComments, parseItem, parseListing, parseMenu } from '../parse';
 import { stripPage } from '../../../site/bridge';
 
 const fixtures = join(__dirname, 'fixtures');
@@ -66,6 +66,45 @@ describe('JapaneseASMR catalog parsers', () => {
     );
     expect(item.chapters).toEqual([{ title: 'One', start: 0 }, { title: 'Two', start: 3723 }]);
     expect(parseItem(page(''), 'https://japaneseasmr.com/1/').chapters).toBeUndefined();
+  });
+
+  it('reads the comment page shown on the item page, with replies and the older-page link', () => {
+    const url = 'https://japaneseasmr.com/152833/';
+    const { comments } = parseItem(readFixture('item-1.html'), url);
+    expect(comments?.items).toHaveLength(20);
+    expect(comments?.items[0]).toMatchObject({
+      id: 'comment-549906',
+      author: 'Anonymous',
+      date: '2026-12-08T08:02:42+09:00',
+      depth: 1,
+    });
+    expect(comments?.items[0].text.length).toBeGreaterThan(0);
+    expect(comments?.items.map((c) => c.depth).filter((d) => d > 1)).toHaveLength(13);
+    // A reply never carries its child's text.
+    expect(comments?.items.every((c) => !c.text.includes('Reply'))).toBe(true);
+    expect(comments?.olderUrl).toBe('https://japaneseasmr.com/152833/comment-page-1/');
+    expect(parseComments(stripPage(readFixture('item-1.html')), url)).toEqual(comments);
+  });
+
+  it('keeps line breaks inside a comment and reports no comments as an empty list', () => {
+    const page = (list: string) =>
+      `<h1>T</h1><video data-poster="https://pic.example/x.jpg"><source src="https://v.example/a.m3u8"></video>${list}`;
+    const { comments } = parseItem(
+      page(`<ol class="comment-list"><li id="comment-1" class="comment depth-1"><article class="comment-body">
+        <cite class="fn">Ann</cite><div class="comment-content"><p>line one<br>
+        line two</p><p>second   paragraph</p></div></article>
+        <ul class="children"><li id="comment-2" class="comment depth-2"><article class="comment-body">
+        <cite class="fn"><a href="https://x.example">Bob</a></cite><div class="comment-content"><p>reply</p></div></article></li></ul>
+        </li></ol>`),
+      'https://japaneseasmr.com/1/',
+    );
+    expect(comments).toEqual({
+      items: [
+        { id: 'comment-1', author: 'Ann', text: 'line one\nline two\nsecond paragraph', depth: 1 },
+        { id: 'comment-2', author: 'Bob', text: 'reply', depth: 2 },
+      ],
+    });
+    expect(parseItem(page(''), 'https://japaneseasmr.com/1/').comments).toEqual({ items: [] });
   });
 
   it('keeps chapters after the cache strips the page', () => {

@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ErrorBanner } from '../../src/components/ErrorBanner';
+import { OfflineNote } from '../../src/components/OfflineNote';
 import { Thumb } from '../../src/components/Thumb';
 import { AppError, isAppError } from '../../src/errors';
 import {
@@ -32,6 +33,8 @@ export default function Browse() {
   const [busy, setBusy] = useState<Mode | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [query, setQuery] = useState('');
+  /** Offline and showing a saved copy: when it was saved. */
+  const [offlineCopy, setOfflineCopy] = useState<number | undefined>();
   const failed = useRef<{ url: string; mode: Mode } | null>(null);
   const inflight = useRef<AbortController | null>(null);
   /** The person has scrolled since the last page arrived (guards against auto-chaining pages). */
@@ -55,6 +58,7 @@ export default function Browse() {
       });
       if (page.menu.length) setMenu(page.menu);
       setNext(page.nextPage);
+      if (mode !== 'more' || page.offlineCopy != null) setOfflineCopy(page.offlineCopy);
       failed.current = null;
       scrolled.current = false;
     } catch (e) {
@@ -141,6 +145,12 @@ export default function Browse() {
           })}
         </ScrollView>
       </View>
+
+      {offlineCopy != null && (
+        <View style={{ paddingHorizontal: pad, paddingBottom: 8 }}>
+          <OfflineNote savedAt={offlineCopy} />
+        </View>
+      )}
 
       {error && (
         <View style={{ paddingHorizontal: pad, paddingBottom: 8 }}>

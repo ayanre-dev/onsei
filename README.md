@@ -61,7 +61,7 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Scroll one category for 2 pages: each page is **one** `japaneseasmr.com` line, **≥ 3 s apart**, and nothing appears while idle.
 - [ ] Open an item → play. Expect one `v.weeab0o.xyz` GET (the playlist probe), then audio.
 - [ ] **Audio stops after a few seconds?** The player probably isn't sending `Referer` on the stream's segments. Report it rather than working around it.
-- [ ] Censor slider at 0 / 50 / 100 %: clear / blurred / letter tiles. At 100 % no images load at all. Long-press peeks.
+- [ ] Censor slider at 0 / 50 / 100 %: clear / pixelated mosaic / letter tiles. At 100 % no images load at all. Long-press peeks.
 - [ ] Lock-screen artwork appears only at 0 %. It may still not appear, because the player fetches artwork without the `Referer`.
 
 ### M6: hardening

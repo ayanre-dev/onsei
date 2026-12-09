@@ -188,6 +188,22 @@ describe('429 / 5xx / errors', () => {
     expect(c.fn).not.toHaveBeenCalled();
   });
 
+  it('offline with staleIfOffline: serves the saved (expired) copy, sends nothing', async () => {
+    const c = client([{ status: 200, body: 'saved page' }]);
+    await settle(c.net.get(A, { cache: true }));
+    const savedAt = Date.now();
+    jest.setSystemTime(Date.now() + 3 * 24 * 3600_000); // long expired
+    c.setOnline(false);
+    const r = await settle(c.net.get(A, { cache: true, staleIfOffline: true }));
+    expect(r.value).toMatchObject({ text: 'saved page', fromCache: true, stale: true });
+    expect(r.value!.savedAt).toBeLessThanOrEqual(savedAt);
+    expect(c.fn).toHaveBeenCalledTimes(1);
+    // Without the option, or with nothing saved, offline is still an error.
+    expect((await settle(c.net.get(A, { cache: true }))).error.kind).toBe('offline');
+    expect((await settle(c.net.get(A2, { cache: true, staleIfOffline: true }))).error.kind).toBe('offline');
+    expect(c.fn).toHaveBeenCalledTimes(1);
+  });
+
   it('cellular with streaming on cellular off: no request', async () => {
     const c = client([ok], { connectivity: async () => ({ online: true, cellular: true }) });
     expect((await settle(c.net.get(A))).error.kind).toBe('cellular');

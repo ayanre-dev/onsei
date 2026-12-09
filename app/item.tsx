@@ -1,14 +1,16 @@
-// One catalog item: thumbnail, title, chapters, Play and Add to Library.
+// One catalog item: thumbnail, title, chapters, comments, Play and Add to Library.
 // Opening it is one page request (cached 6 h). Play adds no request of its own: the player
 // then makes the single playlist probe.
 
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Comments } from '../src/components/Comments';
 import { ErrorBanner } from '../src/components/ErrorBanner';
+import { OfflineNote } from '../src/components/OfflineNote';
 import { Thumb } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
-import { type CatalogItem, completeCheckThenRetry, loadItemPage, saveCatalogItem } from '../src/store/catalog';
+import { type CatalogItem, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
 import { useStore } from '../src/store/createStore';
 import { library } from '../src/store/library';
 import { c, pad, radius } from '../src/theme';
@@ -24,7 +26,7 @@ const fmt = (sec: number) => {
 export default function ItemScreen() {
   const { url } = useLocalSearchParams<{ url: string }>();
   const saved = useStore(library, (s) => s.items.find((i) => i.url === url));
-  const [item, setItem] = useState<CatalogItem | null>(null);
+  const [item, setItem] = useState<(CatalogItem & Offline) | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const ctrl = useRef<AbortController | null>(null);
@@ -92,6 +94,12 @@ export default function ItemScreen() {
         <View style={[s.bar, { width: '70%', marginTop: 16 }]} />
       )}
 
+      {item?.offlineCopy != null && (
+        <View style={{ marginTop: 12 }}>
+          <OfflineNote savedAt={item.offlineCopy} />
+        </View>
+      )}
+
       {error && (
         <View style={{ marginTop: 12 }}>
           <ErrorBanner error={error} onRetry={() => load()} onCheck={check} />
@@ -124,6 +132,14 @@ export default function ItemScreen() {
       ) : (
         <Text style={s.hint}>{item ? 'No chapters on the page. Plays as one track.' : ' '}</Text>
       )}
+
+      {item ? (
+        <>
+          <Text style={s.section}>Comments</Text>
+          {/* Keyed by page URL so a refreshed page starts its comment paging over. */}
+          <Comments key={`${url}:${item.comments?.items[0]?.id ?? ''}`} initial={item.comments ?? { items: [] }} />
+        </>
+      ) : null}
     </ScrollView>
   );
 }

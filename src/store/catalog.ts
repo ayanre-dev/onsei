@@ -1,13 +1,18 @@
 // What the Browse and Item screens call. One page request per user action, always via siteNet.
 
-import type { CatalogItem, CatalogListing, CatalogMenuEntry } from '../adapters/types';
+import type { CatalogComments, CatalogItem, CatalogListing, CatalogMenuEntry } from '../adapters/types';
 import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
 import { catalogAdapter, openCheck, siteNet } from '../site';
 import type { Item } from '../types';
 import { addItem, updateItem } from './library';
 
-export type { CatalogItem, CatalogListing, CatalogMenuEntry };
+export type { CatalogComments, CatalogItem, CatalogListing, CatalogMenuEntry };
+
+/** Set when the device is offline and a saved copy was shown instead (ms it was saved; 0 = unknown). */
+export interface Offline {
+  offlineCopy?: number;
+}
 
 export interface LoadOpts {
   /** Pull-to-refresh: skip a fresh cache entry. */
@@ -20,17 +25,19 @@ function need() {
   return catalogAdapter;
 }
 
-async function page(url: string, opts: LoadOpts): Promise<{ html: string; url: string }> {
+async function page(url: string, opts: LoadOpts): Promise<{ html: string; url: string } & Offline> {
   const a = need();
   const res = await siteNet.get(url, {
     headers: a.headers?.() ?? {},
     cache: true,
     bypassCache: opts.refresh,
+    // Offline: show the copy saved the last time this page was opened. Costs no request.
+    staleIfOffline: true,
     signal: opts.signal,
     policy: a.policy,
   });
   if (res.text == null) throw new AppError('parse', 'This site changed; the adapter needs an update.');
-  return { html: res.text, url: res.url || url };
+  return { html: res.text, url: res.url || url, ...(res.stale ? { offlineCopy: res.savedAt ?? 0 } : {}) };
 }
 
 export const hasCatalog = () => catalogAdapter != null;
@@ -48,7 +55,7 @@ export const thumbHeaders = (): Record<string, string> => ({
 export async function loadListing(
   url: string,
   opts: LoadOpts = {},
-): Promise<CatalogListing & { menu: CatalogMenuEntry[] }> {
+): Promise<CatalogListing & { menu: CatalogMenuEntry[] } & Offline> {
   const a = need();
   const p = await page(url, opts);
   const listing = a.catalog.parseListing(p.html, p.url);
@@ -58,13 +65,22 @@ export async function loadListing(
   } catch {
     // a listing without a menu is still a listing
   }
-  return { ...listing, menu };
+  return { ...listing, menu, ...offlineOf(p) };
 }
 
-export async function loadItemPage(url: string, opts: LoadOpts = {}): Promise<CatalogItem> {
+const offlineOf = (p: Offline): Offline => (p.offlineCopy != null ? { offlineCopy: p.offlineCopy } : {});
+
+export async function loadItemPage(url: string, opts: LoadOpts = {}): Promise<CatalogItem & Offline> {
   const a = need();
   const p = await page(url, opts);
-  return a.catalog.parseItem(p.html, p.url);
+  return { ...a.catalog.parseItem(p.html, p.url), ...offlineOf(p) };
+}
+
+/** One older comment page. Only on a tap ("Older comments"); cached like any page. */
+export async function loadComments(url: string, opts: LoadOpts = {}): Promise<CatalogComments & Offline> {
+  const a = need();
+  const p = await page(url, opts);
+  return { ...a.catalog.parseComments(p.html, p.url), ...offlineOf(p) };
 }
 
 /** Save (or refresh) a catalog item in the library with what its page gave us. No request. */

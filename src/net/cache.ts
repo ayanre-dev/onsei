@@ -10,6 +10,8 @@ export interface CacheEntry {
   lastModified: string | null;
   freshUntil: number;
   usedAt: number;
+  /** When the body was downloaded (or last confirmed by a 304). Older entries lack it. */
+  savedAt?: number;
 }
 
 /** Text responses (pages, JSON) only. LRU, persisted. Errors are never cached. */
@@ -32,8 +34,8 @@ export class PageCache {
     return e;
   }
 
-  put(entry: Omit<CacheEntry, 'usedAt'>): void {
-    this.store.value[entry.url] = { ...entry, usedAt: Date.now() };
+  put(entry: Omit<CacheEntry, 'usedAt' | 'savedAt'>): void {
+    this.store.value[entry.url] = { ...entry, usedAt: Date.now(), savedAt: Date.now() };
     // Evict least recently used until both the entry count and the total size fit.
     const v = this.store.value;
     const keys = Object.keys(v).sort((a, b) => v[a].usedAt - v[b].usedAt);
@@ -54,6 +56,7 @@ export class PageCache {
     if (e) {
       e.freshUntil = freshUntil;
       e.usedAt = Date.now();
+      e.savedAt = Date.now();
       this.store.save();
     }
   }

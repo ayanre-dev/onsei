@@ -36,8 +36,27 @@ export interface CatalogListing {
   nextPage?: string;
 }
 
+export interface CatalogComment {
+  id: string;
+  author: string;
+  /** ISO date-time, when the page gives one. */
+  date?: string;
+  text: string;
+  /** 1 = top level, 2+ = reply depth. */
+  depth: number;
+}
+
+export interface CatalogComments {
+  /** In page order (newest page first on the site; replies follow their parent). */
+  items: CatalogComment[];
+  /** The next older comment page, if any. Loaded only when the person asks. */
+  olderUrl?: string;
+}
+
 export interface CatalogItem extends ResolvedItem {
   thumb?: string;
+  /** The comment page shown on the item page itself (no extra request). */
+  comments?: CatalogComments;
 }
 
 export interface SiteCatalog {
@@ -49,6 +68,7 @@ export interface SiteCatalog {
   parseMenu(html: string): CatalogMenuEntry[];
   parseListing(html: string, pageUrl: string): CatalogListing;
   parseItem(html: string, pageUrl: string): CatalogItem;
+  parseComments(html: string, pageUrl: string): CatalogComments;
 }
 
 export interface SiteAdapter {
