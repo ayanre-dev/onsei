@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseItem, parseListing, parseMenu } from '../../adapters/japaneseasmr/parse';
 import { createNetClient } from '../../net/client';
 import { memoryKV } from '../../net/persist';
-import { allowNavigation, createBridge, looksLikeChallenge, stripPage, type BridgeHandler } from '../bridge';
+import { allowNavigation, createBridge, CURTAIN_SCRIPT, looksLikeChallenge, PAGE_SCRIPT, REVEAL_SCRIPT, STOP_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
 
 const HOSTS = ['japaneseasmr.com', 'www.japaneseasmr.com', 'challenges.cloudflare.com'];
 const HOME = 'https://japaneseasmr.com/';
@@ -20,9 +20,11 @@ function setup() {
   const bridge = createBridge({ allowedHosts: HOSTS });
   const navigations: string[] = [];
   const injected: string[] = [];
+  /** Curtain scripts (reveal the check / stop a normal page) are kept apart from page fetches. */
+  const curtain: string[] = [];
   const handler: BridgeHandler = {
     navigate: (u) => navigations.push(u),
-    inject: (js) => injected.push(js),
+    inject: (js) => (js === REVEAL_SCRIPT || js === STOP_SCRIPT ? curtain : injected).push(js),
   };
   bridge.register(handler);
   const net = createNetClient({
@@ -37,7 +39,7 @@ function setup() {
     const m = /var id=(\d+)/.exec(injected[injected.length - 1] ?? '');
     return m ? Number(m[1]) : -1;
   };
-  return { bridge, net, navigations, injected, lastFetchId };
+  return { bridge, net, navigations, injected, curtain, lastFetchId };
 }
 
 /** Advance fake time until the promise settles. */
@@ -154,6 +156,18 @@ describe('bridge as the site fetch', () => {
     expect(injected).toHaveLength(1);
     bridge.register(null);
     await expect(again).rejects.toThrow();
+  });
+
+  it('the check page is revealed; every other page stays hidden and stops loading', () => {
+    const { bridge, curtain } = setup();
+    bridge.onPage({ onsei: 1, kind: 'page', url: HOME, title: 'Just a moment...', html: CHALLENGE });
+    expect(curtain).toEqual([REVEAL_SCRIPT]);
+    bridge.onPage({ onsei: 1, kind: 'page', url: HOME, title: 'Ok', html: PAGE });
+    expect(curtain).toEqual([REVEAL_SCRIPT, STOP_SCRIPT]);
+    // The curtain goes up at document start and the page is reported once, at DOMContentLoaded.
+    expect(CURTAIN_SCRIPT).toContain('visibility:hidden');
+    expect(CURTAIN_SCRIPT).toContain('DOMContentLoaded');
+    expect(PAGE_SCRIPT).toContain('__onseiPage');
   });
 
   it('refuses URLs that are not the site', async () => {

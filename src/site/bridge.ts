@@ -120,9 +120,37 @@ export function fetchScript(id: number, url: string, conditional: Record<string,
 }
 
 /** Read back the loaded document after a navigation. */
+const POST_PAGE = `if(window.__onseiPage)return;window.__onseiPage=1;
+  window.ReactNativeWebView.postMessage(JSON.stringify({onsei:1,kind:'page',url:location.href,title:document.title,html:document.documentElement.outerHTML}));`;
+
+/** Reports the loaded page to the app (once per document; CURTAIN_SCRIPT usually already did). */
 export const PAGE_SCRIPT = `(function(){
-  window.ReactNativeWebView.postMessage(JSON.stringify({onsei:1,kind:'page',url:location.href,title:document.title,html:document.documentElement.outerHTML}));
+  ${POST_PAGE}
 })();true;`;
+
+/**
+ * Runs at the start of every top-frame document. The page stays invisible (black) unless it is the
+ * Cloudflare check, so after the person completes the check they never see the site, its ads or
+ * pop-up attempts: the app gets the page as soon as its HTML is parsed (DOMContentLoaded, not after
+ * every ad has loaded), hides the browser, and the rest of the page's loading is stopped.
+ * This only changes what is drawn; the check itself is untouched and done by the person.
+ */
+export const CURTAIN_SCRIPT = `(function(){
+  try{
+    var st=document.createElement('style');st.id='onsei-curtain';
+    st.textContent='html{visibility:hidden!important;background:#000!important}';
+    (document.head||document.documentElement).appendChild(st);
+  }catch(e){}
+  document.addEventListener('DOMContentLoaded',function(){
+    (function(){ ${POST_PAGE} })();
+  });
+})();true;`;
+
+/** Shows the page again: sent only when the document is the Cloudflare check. */
+export const REVEAL_SCRIPT = `(function(){var s=document.getElementById('onsei-curtain');if(s)s.remove();})();true;`;
+
+/** Stops a normal page's remaining loads (ads, trackers, images) once its HTML has been read. */
+export const STOP_SCRIPT = `(function(){try{window.stop();}catch(e){}})();true;`;
 
 /** Top-frame: https to the site or Cloudflare only. Sub-frames: web content only, no app links. */
 export function allowNavigation(url: string, isTopFrame: boolean, allowedHosts: readonly string[]): boolean {
@@ -280,6 +308,8 @@ export function createBridge(opts: {
       const challengeShown = looksLikeChallenge(m.html, status);
       onChallenge = challengeShown;
       onSite = !challengeShown && isSiteUrl(m.url);
+      // The check must be visible for the person to do it; every other page stays hidden and stops loading.
+      handler?.inject(challengeShown ? REVEAL_SCRIPT : STOP_SCRIPT);
       if (pending?.mode === 'navigate') {
         const p = pending;
         settle(

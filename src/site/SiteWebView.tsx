@@ -14,7 +14,7 @@ import type {
   WebViewNavigationEvent,
 } from 'react-native-webview/lib/WebViewTypes';
 import { c, pad } from '../theme';
-import { PAGE_SCRIPT, allowNavigation } from './bridge';
+import { CURTAIN_SCRIPT, PAGE_SCRIPT, allowNavigation } from './bridge';
 import { bridge, cancelCheck, catalogAdapter, useCheck } from './index';
 
 // The package's class typings collapse to `never` under React 19 types; this is the same component.
@@ -75,6 +75,8 @@ export function SiteWebView() {
         style={{ flex: 1, backgroundColor: c.bg }}
         originWhitelist={['https://*', 'about:*']}
         onShouldStartLoadWithRequest={onShouldStart}
+        injectedJavaScriptBeforeContentLoaded={CURTAIN_SCRIPT}
+        injectedJavaScriptBeforeContentLoadedForMainFrameOnly
         javaScriptCanOpenWindowsAutomatically={false}
         setSupportMultipleWindows={false}
         mediaPlaybackRequiresUserAction
