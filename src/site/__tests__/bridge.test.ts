@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseItem, parseListing, parseMenu } from '../../adapters/japaneseasmr/parse';
 import { createNetClient } from '../../net/client';
 import { memoryKV } from '../../net/persist';
-import { allowNavigation, createBridge, CURTAIN_SCRIPT, looksLikeChallenge, PAGE_SCRIPT, REVEAL_SCRIPT, STOP_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
+import { allowNavigation, createBridge, CURTAIN_SCRIPT, looksLikeChallenge, MAX_PAGE_CHARS, PAGE_SCRIPT, REVEAL_SCRIPT, STOP_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
 
 const HOSTS = ['japaneseasmr.com', 'www.japaneseasmr.com', 'challenges.cloudflare.com'];
 const HOME = 'https://japaneseasmr.com/';
@@ -168,6 +168,17 @@ describe('bridge as the site fetch', () => {
     expect(CURTAIN_SCRIPT).toContain('visibility:hidden');
     expect(CURTAIN_SCRIPT).toContain('DOMContentLoaded');
     expect(PAGE_SCRIPT).toContain('__onseiPage');
+  });
+
+  it('a page too large to parse is refused as 413: one request, no retry, nothing parsed', async () => {
+    const { bridge, net, navigations } = setup();
+    const p = net.get(HOME, { policy: POLICY });
+    await reach();
+    bridge.onPage({ onsei: 1, kind: 'page', url: HOME, title: 'Big', html: 'x'.repeat(MAX_PAGE_CHARS + 1) });
+    const r = await settle(p);
+    expect(r.error?.kind).toBe('http');
+    expect(navigations).toHaveLength(1);
+    expect(PAGE_SCRIPT).toContain(String(MAX_PAGE_CHARS));
   });
 
   it('refuses URLs that are not the site', async () => {

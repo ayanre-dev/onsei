@@ -41,7 +41,9 @@ export function messageFor(e: AppError): string {
     case 'player':
       return 'The player could not start this track. Tap Retry.';
     case 'http':
-      return `Request failed (${e.info.status}).`;
+      return e.info.status === 413
+        ? "This page is too large for the app to show."
+        : `Request failed (${e.info.status}).`;
     default:
       return e.message;
   }

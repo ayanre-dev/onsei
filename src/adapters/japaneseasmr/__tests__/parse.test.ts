@@ -17,6 +17,13 @@ describe('JapaneseASMR catalog parsers', () => {
     expect(new Set(menu.map((entry) => entry.url)).size).toBe(menu.length);
   });
 
+  it('leaves index pages (tags, CV, circles, info, request, extended search) out of the menu', () => {
+    const urls = parseMenu(readFixture('home.html')).map((m) => new URL(m.url).pathname);
+    for (const p of ['/tags/', '/cv/', '/circles/', '/info/', '/request/', '/extended-search/']) expect(urls).not.toContain(p);
+    expect(urls).toContain('/category/rating/sfw/');
+    expect(urls).toContain('/');
+  });
+
   it('parses listing titles, item URLs, lazy thumbnails, and next-page links', () => {
     const listing = parseListing(
       readFixture('category-p1.html'),

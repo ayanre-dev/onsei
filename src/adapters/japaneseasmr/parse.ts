@@ -178,6 +178,21 @@ function readPageTitle(root: HtmlNode): string {
     : '';
 }
 
+/**
+ * Pages that list works: the home page (with its sort/filter query), categories and single tags.
+ * Index pages (/tags/, /cv/, /circles/), /info/, /request/ and the extended search are not lists
+ * of works, and some are huge, so they're left out of the menu.
+ */
+export function isListingUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (!SITE_HOSTS.has(u.hostname.toLowerCase())) return false;
+    return u.pathname === '/' || /^\/(?:category|tag)\/[^/]+/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function parseMenu(html: string): CatalogMenuEntry[] {
   const root = parseHtml(html);
   const menu = descendants(root, (node) => node.attrs.id === 'menu-slide-in')[0];
@@ -187,7 +202,7 @@ export function parseMenu(html: string): CatalogMenuEntry[] {
   for (const anchor of descendants(menu, (node) => node.tag === 'a')) {
     const label = textContent(anchor);
     const url = absoluteUrl(anchor.attrs.href ?? '', 'https://japaneseasmr.com/', true);
-    if (label && url && !url.endsWith('#') && !entries.has(url)) {
+    if (label && url && !url.endsWith('#') && isListingUrl(url) && !entries.has(url)) {
       entries.set(url, { label, url });
     }
   }

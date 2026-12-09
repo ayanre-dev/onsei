@@ -106,6 +106,15 @@ function makeResponse(status: number, url: string, headers: Record<string, strin
 }
 
 /** JS run inside the page for one same-origin request. Posts back status, a few headers, text. */
+/**
+ * Pages bigger than this are refused before they reach the app (answered as HTTP 413: no retry,
+ * no breaker). Normal site pages are 0.3–0.4 M characters; parsing a multi-megabyte index page
+ * (every CV or tag on the site) on the JS thread froze the app.
+ */
+export const MAX_PAGE_CHARS = 1_500_000;
+/** Stands in for a page that was too large to send. */
+const TOO_LARGE = '<!--onsei:too-large-->';
+
 export function fetchScript(id: number, url: string, conditional: Record<string, string>): string {
   return `(function(){
   var id=${JSON.stringify(id)}, url=${JSON.stringify(url)}, extra=${JSON.stringify(conditional)};
@@ -113,6 +122,7 @@ export function fetchScript(id: number, url: string, conditional: Record<string,
   fetch(url,{credentials:'include',redirect:'follow',headers:extra}).then(function(r){
     return r.text().then(function(t){
       var h={};['content-type','cf-mitigated','retry-after','etag','last-modified'].forEach(function(k){var v=r.headers.get(k);if(v!=null)h[k]=v;});
+      if(t.length>${MAX_PAGE_CHARS}){post({status:413,url:r.url,headers:{'content-type':'text/plain'},text:''});return;}
       post({status:r.status,url:r.url,headers:h,text:t});
     });
   }).catch(function(e){post({error:String(e)});});
@@ -121,7 +131,8 @@ export function fetchScript(id: number, url: string, conditional: Record<string,
 
 /** Read back the loaded document after a navigation. */
 const POST_PAGE = `if(window.__onseiPage)return;window.__onseiPage=1;
-  window.ReactNativeWebView.postMessage(JSON.stringify({onsei:1,kind:'page',url:location.href,title:document.title,html:document.documentElement.outerHTML}));`;
+  var html=document.documentElement.outerHTML;if(html.length>${MAX_PAGE_CHARS})html=${JSON.stringify(TOO_LARGE)};
+  window.ReactNativeWebView.postMessage(JSON.stringify({onsei:1,kind:'page',url:location.href,title:document.title,html:html}));`;
 
 /** Reports the loaded page to the app (once per document; CURTAIN_SCRIPT usually already did). */
 export const PAGE_SCRIPT = `(function(){
@@ -304,6 +315,14 @@ export function createBridge(opts: {
     },
     /** A document finished loading (posted by PAGE_SCRIPT). */
     onPage(m: PageMessage) {
+      if (m.html === TOO_LARGE || m.html.length > MAX_PAGE_CHARS) {
+        onChallenge = false;
+        onSite = isSiteUrl(m.url);
+        handler?.inject(STOP_SCRIPT);
+        if (pending?.mode === 'navigate') settle(pending, makeResponse(413, m.url, { 'content-type': 'text/plain' }, ''));
+        changed();
+        return;
+      }
       const status = pending?.mode === 'navigate' ? (pending.navStatus ?? 200) : 200;
       const challengeShown = looksLikeChallenge(m.html, status);
       onChallenge = challengeShown;
@@ -332,6 +351,10 @@ export function createBridge(opts: {
       }
       const headers = { ...(m.headers ?? {}) };
       const text = m.text ?? '';
+      if (text.length > MAX_PAGE_CHARS) {
+        settle(pending, makeResponse(413, m.url || pending.url, { 'content-type': 'text/plain' }, ''));
+        return;
+      }
       if (!headers['cf-mitigated'] && looksLikeChallenge(text, m.status)) headers['cf-mitigated'] = 'challenge';
       if (headers['cf-mitigated']) onSite = false; // next request must be a navigation
       const html = /html/i.test(headers['content-type'] ?? 'text/html');
