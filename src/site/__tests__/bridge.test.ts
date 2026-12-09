@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseItem, parseListing, parseMenu } from '../../adapters/japaneseasmr/parse';
 import { createNetClient } from '../../net/client';
 import { memoryKV } from '../../net/persist';
-import { allowNavigation, createBridge, CURTAIN_SCRIPT, looksLikeChallenge, MAX_PAGE_CHARS, PAGE_SCRIPT, REVEAL_SCRIPT, STOP_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
+import { allowNavigation, createBridge, CURTAIN_SCRIPT, looksLikeChallenge, MAX_PAGE_CHARS, PAGE_SCRIPT, REVEAL_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
 
 const HOSTS = ['japaneseasmr.com', 'www.japaneseasmr.com', 'challenges.cloudflare.com'];
 const HOME = 'https://japaneseasmr.com/';
@@ -24,7 +24,7 @@ function setup() {
   const curtain: string[] = [];
   const handler: BridgeHandler = {
     navigate: (u) => navigations.push(u),
-    inject: (js) => (js === REVEAL_SCRIPT || js === STOP_SCRIPT ? curtain : injected).push(js),
+    inject: (js) => (js === REVEAL_SCRIPT ? curtain : injected).push(js),
   };
   bridge.register(handler);
   const net = createNetClient({
@@ -158,16 +158,22 @@ describe('bridge as the site fetch', () => {
     await expect(again).rejects.toThrow();
   });
 
-  it('the check page is revealed; every other page stays hidden and stops loading', () => {
-    const { bridge, curtain } = setup();
+  it('the check page is revealed; other pages stay hidden but are read after full load, untouched', async () => {
+    const { bridge, net, curtain } = setup();
     bridge.onPage({ onsei: 1, kind: 'page', url: HOME, title: 'Just a moment...', html: CHALLENGE });
     expect(curtain).toEqual([REVEAL_SCRIPT]);
     bridge.onPage({ onsei: 1, kind: 'page', url: HOME, title: 'Ok', html: PAGE });
-    expect(curtain).toEqual([REVEAL_SCRIPT, STOP_SCRIPT]);
-    // The curtain goes up at document start and the page is reported once, at DOMContentLoaded.
+    expect(curtain).toEqual([REVEAL_SCRIPT]);
+    // The curtain only draws: it never reports or stops the page (that broke parsing on the live site).
     expect(CURTAIN_SCRIPT).toContain('visibility:hidden');
-    expect(CURTAIN_SCRIPT).toContain('DOMContentLoaded');
-    expect(PAGE_SCRIPT).toContain('__onseiPage');
+    expect(CURTAIN_SCRIPT).not.toContain('DOMContentLoaded');
+    expect(CURTAIN_SCRIPT).not.toContain('postMessage');
+    expect(CURTAIN_SCRIPT).not.toContain('stop()');
+    // Its <style> never reaches the parsers.
+    const p = net.get(HOME, { policy: POLICY });
+    await reach();
+    bridge.onPage({ onsei: 1, kind: 'page', url: HOME, title: 'Ok', html: `<html><style id="onsei-curtain">x</style>${PAGE}` });
+    expect((await settle(p)).value!.text).not.toContain('onsei-curtain');
   });
 
   it('a page too large to parse is refused as 413: one request, no retry, nothing parsed', async () => {

@@ -108,10 +108,10 @@ function makeResponse(status: number, url: string, headers: Record<string, strin
 /** JS run inside the page for one same-origin request. Posts back status, a few headers, text. */
 /**
  * Pages bigger than this are refused before they reach the app (answered as HTTP 413: no retry,
- * no breaker). Normal site pages are 0.3–0.4 M characters; parsing a multi-megabyte index page
+ * no breaker). Normal site pages are 0.3–0.4 M characters (a wide margin is left on purpose); parsing a multi-megabyte index page
  * (every CV or tag on the site) on the JS thread froze the app.
  */
-export const MAX_PAGE_CHARS = 1_500_000;
+export const MAX_PAGE_CHARS = 5_000_000;
 /** Stands in for a page that was too large to send. */
 const TOO_LARGE = '<!--onsei:too-large-->';
 
@@ -134,34 +134,40 @@ const POST_PAGE = `if(window.__onseiPage)return;window.__onseiPage=1;
   var html=document.documentElement.outerHTML;if(html.length>${MAX_PAGE_CHARS})html=${JSON.stringify(TOO_LARGE)};
   window.ReactNativeWebView.postMessage(JSON.stringify({onsei:1,kind:'page',url:location.href,title:document.title,html:html}));`;
 
-/** Reports the loaded page to the app (once per document; CURTAIN_SCRIPT usually already did). */
+/** Reports the page to the app once it has fully loaded (injected on load end, as before D49). */
 export const PAGE_SCRIPT = `(function(){
   ${POST_PAGE}
 })();true;`;
 
+const CURTAIN_CSS = 'html{visibility:hidden!important;background:#000!important}';
+
 /**
- * Runs at the start of every top-frame document. The page stays invisible (black) unless it is the
- * Cloudflare check, so after the person completes the check they never see the site, its ads or
- * pop-up attempts: the app gets the page as soon as its HTML is parsed (DOMContentLoaded, not after
- * every ad has loaded), hides the browser, and the rest of the page's loading is stopped.
- * This only changes what is drawn; the check itself is untouched and done by the person.
+ * Runs at the start of every top-frame document and ONLY changes what is drawn: the page stays
+ * invisible (black) unless it is the Cloudflare check, so the person never sees the site or its
+ * ads. It does not read, stop or alter the page: the app still reads it after it has fully loaded,
+ * exactly as before, because the site's own scripts finish building parts of the page the parsers
+ * need. (Reading at DOMContentLoaded and stopping the load broke parsing on the live site; D49.)
  */
 export const CURTAIN_SCRIPT = `(function(){
+  var put=function(){
+    var root=document.head||document.documentElement;
+    if(!root||document.getElementById('onsei-curtain'))return !!root;
+    var st=document.createElement('style');st.id='onsei-curtain';st.textContent=${JSON.stringify(CURTAIN_CSS)};
+    root.appendChild(st);return true;
+  };
   try{
-    var st=document.createElement('style');st.id='onsei-curtain';
-    st.textContent='html{visibility:hidden!important;background:#000!important}';
-    (document.head||document.documentElement).appendChild(st);
+    if(!put()){
+      var mo=new MutationObserver(function(){if(put())mo.disconnect();});
+      mo.observe(document,{childList:true,subtree:true});
+    }
   }catch(e){}
-  document.addEventListener('DOMContentLoaded',function(){
-    (function(){ ${POST_PAGE} })();
-  });
 })();true;`;
+
+/** The curtain's own element, removed from page HTML before anything parses it. */
+const CURTAIN_TAG = /<style id="onsei-curtain">[^<]*<\/style>/g;
 
 /** Shows the page again: sent only when the document is the Cloudflare check. */
 export const REVEAL_SCRIPT = `(function(){var s=document.getElementById('onsei-curtain');if(s)s.remove();})();true;`;
-
-/** Stops a normal page's remaining loads (ads, trackers, images) once its HTML has been read. */
-export const STOP_SCRIPT = `(function(){try{window.stop();}catch(e){}})();true;`;
 
 /** Top-frame: https to the site or Cloudflare only. Sub-frames: web content only, no app links. */
 export function allowNavigation(url: string, isTopFrame: boolean, allowedHosts: readonly string[]): boolean {
@@ -314,11 +320,11 @@ export function createBridge(opts: {
       changed();
     },
     /** A document finished loading (posted by PAGE_SCRIPT). */
-    onPage(m: PageMessage) {
+    onPage(raw: PageMessage) {
+      const m = { ...raw, html: raw.html.replace(CURTAIN_TAG, '') };
       if (m.html === TOO_LARGE || m.html.length > MAX_PAGE_CHARS) {
         onChallenge = false;
         onSite = isSiteUrl(m.url);
-        handler?.inject(STOP_SCRIPT);
         if (pending?.mode === 'navigate') settle(pending, makeResponse(413, m.url, { 'content-type': 'text/plain' }, ''));
         changed();
         return;
@@ -327,8 +333,8 @@ export function createBridge(opts: {
       const challengeShown = looksLikeChallenge(m.html, status);
       onChallenge = challengeShown;
       onSite = !challengeShown && isSiteUrl(m.url);
-      // The check must be visible for the person to do it; every other page stays hidden and stops loading.
-      handler?.inject(challengeShown ? REVEAL_SCRIPT : STOP_SCRIPT);
+      // The check must be visible for the person to do it; every other page stays hidden.
+      if (challengeShown) handler?.inject(REVEAL_SCRIPT);
       if (pending?.mode === 'navigate') {
         const p = pending;
         settle(

@@ -196,7 +196,7 @@ export function isListingUrl(url: string): boolean {
 export function parseMenu(html: string): CatalogMenuEntry[] {
   const root = parseHtml(html);
   const menu = descendants(root, (node) => node.attrs.id === 'menu-slide-in')[0];
-  if (!menu) throw parseError('This site changed; the adapter needs an update.');
+  if (!menu) throw parseError('This site changed; the adapter needs an update. (no menu on the page)');
 
   const entries = new Map<string, CatalogMenuEntry>();
   for (const anchor of descendants(menu, (node) => node.tag === 'a')) {
@@ -212,7 +212,7 @@ export function parseMenu(html: string): CatalogMenuEntry[] {
 export function parseListing(html: string, pageUrl: string): CatalogListing {
   const root = parseHtml(html);
   const archive = descendants(root, (node) => hasClass(node, 'site-archive-posts'))[0];
-  if (!archive) throw parseError('This site changed; the adapter needs an update.');
+  if (!archive) throw parseError('This site changed; the adapter needs an update. (no list of works on the page)');
 
   const items = descendants(archive, (node) => hasClass(node, 'site-archive-post'))
     .map((card) => {
@@ -253,7 +253,9 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
   const mediaUrl = mediaNode
     ? absoluteUrl(mediaNode.attrs.src ?? '', pageUrl)
     : undefined;
-  if (!title || !mediaUrl) throw parseError('This site changed; the adapter needs an update.');
+  if (!title || !mediaUrl) {
+    throw parseError(`This site changed; the adapter needs an update. (${!title ? 'no title' : 'no audio link'} on the item page)`);
+  }
 
   const thumb = readCover(root, pageUrl);
   const chapters = parseChapters(root);

@@ -33,7 +33,8 @@ export function messageFor(e: AppError): string {
     case 'notAudio':
       return 'Got a web page instead of audio. If on public Wi-Fi, sign in to it first.';
     case 'parse':
-      return 'This site changed; the adapter needs an update.';
+      // The message says which part was missing, e.g. "(no audio link on the item page)".
+      return e.message || 'This site changed; the adapter needs an update.';
     case 'catalog':
       return 'Open this item from Browse to resolve it in the in-app browser.';
     case 'challenge':
