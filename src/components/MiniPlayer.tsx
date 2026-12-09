@@ -75,7 +75,7 @@ const s = StyleSheet.create({
   buffer: { position: 'absolute', left: 0, top: 0, height: 2, backgroundColor: c.faint },
   progress: { position: 'absolute', left: 0, top: 0, height: 2, backgroundColor: c.accent },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: pad, height: '100%' },
-  thumb: { width: 42, height: 42, borderRadius: 6 },
+  thumb: { width: 56, height: 42, borderRadius: 6 },
   title: { color: c.text, fontSize: 14, fontWeight: '600' },
   sub: { color: c.muted, fontSize: 12, marginTop: 2 },
   button: { minWidth: 56, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderColor: c.border, borderWidth: 1, marginLeft: 8 },

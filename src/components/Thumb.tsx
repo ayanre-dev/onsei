@@ -2,6 +2,7 @@
 // 0 % clear · 1–99 % a mosaic of square blocks · 100 % no image at all (never downloaded) ·
 // long-press to peek. The mosaic is built from a blurhash of the image (expo-image computes it
 // natively), sampled at block centres: hard-edged squares, not a soft blur.
+// Site thumbnails are DLsite main images, 4:3 (THUMB_ASPECT); onAspect reports the real ratio once known.
 
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -11,6 +12,9 @@ import { useStore } from '../store/createStore';
 import { settings } from '../store/settings';
 import { c } from '../theme';
 import { censorLevel, coverCrop, hashComponents, mosaicColors } from './censor';
+
+/** Width / height of the site's thumbnails (DLsite main images are 560×420; the site shows them at 190×142). */
+export const THUMB_ASPECT = 4 / 3;
 
 interface Hashed {
   hash: string;
@@ -48,11 +52,15 @@ function hashFor(uri: string, blocks: number): Promise<Hashed | null> {
   return p;
 }
 
-function Mosaic({ uri, blocks }: { uri: string; blocks: number }) {
+function Mosaic({ uri, blocks, onAspect }: { uri: string; blocks: number; onAspect?: (a: number) => void }) {
   const key = `${blocks}|${uri}`;
   const [loaded, setLoaded] = useState<{ key: string; value: Hashed | null } | null>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const value = done.has(key) ? done.get(key) : loaded?.key === key ? loaded.value : undefined;
+  const aspect = value?.aspect;
+  useEffect(() => {
+    if (aspect) onAspect?.(aspect);
+  }, [aspect, onAspect]);
 
   useEffect(() => {
     if (done.has(key)) return;
@@ -96,11 +104,14 @@ export function Thumb({
   title,
   style,
   onPress,
+  onAspect,
 }: {
   uri?: string;
   title: string;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
+  /** Called with the image's real width/height once it is known (never at 100 %: nothing loads). */
+  onAspect?: (aspect: number) => void;
 }) {
   const censor = useStore(settings, (s) => s.thumbCensor);
   const [peek, setPeek] = useState(false);
@@ -127,9 +138,13 @@ export function Thumb({
           cachePolicy="disk"
           recyclingKey={uri}
           transition={0}
+          onLoad={(e) => {
+            const { width, height } = e.source;
+            if (width > 0 && height > 0) onAspect?.(width / height);
+          }}
         />
       ) : (
-        <Mosaic uri={uri} blocks={level.blocks} />
+        <Mosaic uri={uri} blocks={level.blocks} onAspect={onAspect} />
       )}
     </Pressable>
   );

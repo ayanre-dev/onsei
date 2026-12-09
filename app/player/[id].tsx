@@ -100,7 +100,7 @@ function Btn({ label, onPress, disabled }: { label: string; onPress: () => void;
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   top: { padding: pad },
-  thumb: { width: 88, height: 88, borderRadius: 8 },
+  thumb: { width: 112, height: 84, borderRadius: 8 },
   title: { color: c.text, fontSize: 22, fontWeight: '600' },
   host: { color: c.muted, marginTop: 4 },
   controls: {

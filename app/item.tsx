@@ -8,7 +8,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { Comments } from '../src/components/Comments';
 import { ErrorBanner } from '../src/components/ErrorBanner';
 import { OfflineNote } from '../src/components/OfflineNote';
-import { Thumb } from '../src/components/Thumb';
+import { THUMB_ASPECT, Thumb } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
 import { useStore } from '../src/store/createStore';
@@ -30,6 +30,8 @@ export default function ItemScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const ctrl = useRef<AbortController | null>(null);
+  /** 4:3 like the site until the image itself says otherwise. */
+  const [aspect, setAspect] = useState(THUMB_ASPECT);
 
   const load = useCallback(
     async (refresh = false) => {
@@ -84,7 +86,7 @@ export default function ItemScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: 48 }}>
       <Stack.Screen options={{ title: '' }} />
-      <Thumb uri={thumb} title={title || '?'} style={s.thumb} />
+      <Thumb uri={thumb} title={title || '?'} style={[s.thumb, { aspectRatio: aspect }]} onAspect={setAspect} />
 
       {title ? (
         <Text style={s.title} selectable>
@@ -146,7 +148,7 @@ export default function ItemScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
-  thumb: { width: '100%', aspectRatio: 1, borderRadius: radius },
+  thumb: { width: '100%', borderRadius: radius },
   title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 16, lineHeight: 26 },
   bar: { height: 14, borderRadius: 4, backgroundColor: c.surface },
   actions: { flexDirection: 'row', gap: 10, marginTop: 20 },

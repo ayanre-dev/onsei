@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ErrorBanner } from '../../src/components/ErrorBanner';
 import { OfflineNote } from '../../src/components/OfflineNote';
-import { Thumb } from '../../src/components/Thumb';
+import { THUMB_ASPECT, Thumb } from '../../src/components/Thumb';
 import { AppError, isAppError } from '../../src/errors';
 import {
   type CatalogListing,
@@ -235,7 +235,7 @@ const s = StyleSheet.create({
   chipText: { color: c.muted, fontSize: 13 },
   chipTextOn: { color: c.bg, fontWeight: '600' },
   cell: { flex: 1, margin: 6, minWidth: 0 },
-  thumb: { width: '100%', aspectRatio: 1, borderRadius: 8 },
+  thumb: { width: '100%', aspectRatio: THUMB_ASPECT, borderRadius: 8 },
   cellTitle: { color: c.text, fontSize: 13, marginTop: 6, lineHeight: 17 },
   skeleton: { flexDirection: 'row', flexWrap: 'wrap' },
   skelCell: { width: '50%', padding: 6 },

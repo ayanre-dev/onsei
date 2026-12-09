@@ -115,7 +115,7 @@ const s = StyleSheet.create({
     borderBottomColor: c.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  thumb: { width: 56, height: 56, borderRadius: 6 },
+  thumb: { width: 72, height: 54, borderRadius: 6 },
   title: { color: c.text, fontSize: 16 },
   meta: { color: c.muted, fontSize: 12, marginTop: 4 },
 });
