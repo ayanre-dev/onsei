@@ -8,6 +8,8 @@ export interface NowPlaying {
   chapters: Chapter[];
   duration: number;
   position: number;
+  /** Seconds downloaded so far (from the start of the track), as AVPlayer reports it. */
+  buffered: number;
   loading: boolean;
   error: AppError | null;
   /** "Server asked to slow down — retrying at …" */
@@ -19,6 +21,7 @@ let state: NowPlaying = {
   chapters: [],
   duration: 0,
   position: 0,
+  buffered: 0,
   loading: false,
   error: null,
   waitingUntil: null,

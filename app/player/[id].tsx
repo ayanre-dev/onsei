@@ -60,7 +60,7 @@ export default function PlayerScreen() {
         ) : null}
 
         <View style={{ marginTop: 24 }}>
-          <Scrubber position={isCurrent ? p.position : 0} duration={isCurrent ? p.duration : 0} />
+          <Scrubber position={isCurrent ? p.position : 0} duration={isCurrent ? p.duration : 0} buffered={isCurrent ? p.buffered : 0} />
         </View>
 
         <View style={s.controls}>

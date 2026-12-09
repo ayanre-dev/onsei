@@ -1,7 +1,7 @@
 import { createNetClient, LoadSession, NetDeps } from '../client';
 import { memoryKV, KV, prefixedKV } from '../persist';
 import { mergePolicy, effectiveBudget } from '../policy';
-import { DEFAULT_POLICY } from '../defaults';
+import { DEFAULT_POLICY, PAGE_CACHE_MAX_CHARS } from '../defaults';
 import { probe, probeFile } from '../probe';
 
 type Reply = { status: number; headers?: Record<string, string>; body?: string };
@@ -388,12 +388,12 @@ describe('Cloudflare challenge (rule 9)', () => {
 
 describe('page cache size cap', () => {
   it('evicts least-recently-used pages once total text passes the cap', async () => {
-    const big = 'x'.repeat(1_500_000);
+    const big = 'x'.repeat(PAGE_CACHE_MAX_CHARS * 0.375);
     const urls = ['https://a.example/1', 'https://a.example/2', 'https://a.example/3', 'https://a.example/4'];
     const { net, fn } = client([{ status: 200, body: big }]);
     for (const u of urls) await settle(net.get(u, { cache: true }));
     expect(fn).toHaveBeenCalledTimes(4);
-    // 4 × 1.5 M chars > 4 M cap: the oldest two are gone, the newest two are still cached.
+    // 4 × 0.375 of the cap: the oldest two are gone, the newest two are still cached.
     await settle(net.get(urls[3], { cache: true }));
     await settle(net.get(urls[2], { cache: true }));
     expect(fn).toHaveBeenCalledTimes(4);

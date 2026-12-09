@@ -69,6 +69,8 @@ export interface SiteCatalog {
   parseListing(html: string, pageUrl: string): CatalogListing;
   parseItem(html: string, pageUrl: string): CatalogItem;
   parseComments(html: string, pageUrl: string): CatalogComments;
+  /** Shrink a page to what the parsers read, for the cache; null = keep the page as is. */
+  compactPage?(html: string): string | null;
 }
 
 export interface SiteAdapter {

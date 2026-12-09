@@ -24,7 +24,7 @@ If a task seems to require breaking one of these, stop and ask the user instead.
 
 ## Status (2026-12-09)
 
-- **Since the first device run:** fixed the relaunch crash (D40), chapters from the site's track-list table, mini player above the tabs, mosaic censor (D41), comments (D42), offline saved pages (D43). Needs a new build.
+- **Since the first device run:** fixed the relaunch crash (D40), chapters from the site's track-list table, mini player above the tabs, mosaic censor (D41), comments (D42), offline saved pages (D43), 25 min audio buffer + buffered bar (D44), compact page cache (D45). Needs a new build.
 
 - **Done in code, verified on Windows** (`npm run check` green, 87 tests; iOS JS bundle exports): M2 network layer, M3 parser + chapter UI, M4 library + generic adapter + screens, M1 player code (setup, service, `index.js`, `app.json`), and M5 in code: parsers, HLS playback (D33), WebView bridge + `siteNet` + Cloudflare-check overlay (`src/site/`), tabs (Browse / Library / Settings), item screen, thumbnail censor.
 - **Not yet verified on a device:** everything in M1's and M4's "Done when" lists that needs an iPhone (background audio, lock screen, interruptions, RNTP 4.1.2 on the New Architecture with RN 0.88). Needs a dev build: see M1.6.
@@ -97,7 +97,7 @@ export const WAKE_JITTER_MS = [1000, 3000];    // after foreground / network ret
 export const MAX_ID3_TAG_BYTES = 4 * 1024 * 1024;
 export const BUDGET_WARN_FRACTION = 0.8;
 export const MIN_USER_BUDGET = 20;
-export const PAGE_CACHE_MAX_ENTRIES = 200;     // LRU
+export const PAGE_CACHE_MAX_ENTRIES = 400;     // LRU (was 200; D45)
 export const SEEK_MIN_INTERVAL_MS = 1000;
 ```
 
@@ -395,3 +395,5 @@ Decisions made to fill gaps or resolve conflicts in `onsei.md`. Change only with
 | D41 | Censor 1–99 % is a mosaic, not a blur: expo-image decodes the thumbnail small and computes a blurhash natively, and `censor.ts` samples it at block centres (16 → 3 blocks across). No new library (Skia was offered; user chose this). 100 % still downloads nothing. | User wants it unreadable at ~50 %, not soft. A blurhash has at most 9×9 components, so even 1 % stays a coarse mosaic. |
 | D42 | Comments: the item page's own comment page is shown with no extra request; older comment pages (`/<id>/comment-page-N/`) load one per tap on "Older comments", through `siteNet`, cached like any page. | Same "one page per user action" rule as listings. |
 | D43 | Offline, a site page that was opened before is shown from the page cache (`staleIfOffline`, even if expired) with an "Offline · saved copy" note. Zero requests; nothing refreshes it automatically when the network returns. Audio is not cached for offline (rule 6: no bulk download). | Reading what you already opened costs the site nothing. |
+| D44 | AVPlayer is asked to buffer up to 25 min ahead (`minBuffer: 1500` → `preferredForwardBufferDuration`). Memory only (~25–40 MB), lost when the app closes; iOS may buffer less. Player and mini player show a buffered strip. | User's choice (offered: full track / ~30 min / unchanged), after the trade-off was explained: full-track buffering would be a bulk download (rule 6). A 25 min window survives most drops with a much smaller burst than the full track. These segment requests are made by AVPlayer, outside the app's limiter. |
+| D45 | Site pages are compacted before caching (`compactPage`: only menu, listing cards' title+image, next link, title, media, chapters, comments; ~13 K / ~35 K chars instead of ~130 K / ~100 K). Parsing a compacted page is tested identical to parsing the full page on every fixture. Cache cap raised to 400 entries / 8 M chars (~250–400 pages offline). | User wants to re-read many pages offline. Bigger caps only mean fewer requests. If a page isn't recognised, it falls back to `stripPage`. |

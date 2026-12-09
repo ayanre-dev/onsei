@@ -19,6 +19,7 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
   const hasError = usePlayer((s) => s.error != null);
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
+  const buffered = usePlayer((s) => s.buffered);
   const item = useStore(library, (s) => s.items.find((i) => i.id === itemId));
   const playback = usePlaybackState();
 
@@ -33,9 +34,11 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
     else void TrackPlayer.play();
   };
   const progress = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
+  const bufProgress = duration > 0 ? Math.min(1, Math.max(0, buffered / duration)) : 0;
 
   return (
     <View style={[s.bar, style]}>
+      <View style={[s.buffer, { width: `${bufProgress * 100}%` }]} />
       <View style={[s.progress, { width: `${progress * 100}%` }]} />
       <Pressable style={s.main} onPress={open} accessibilityLabel={`Now playing: ${item.title}`}>
         <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={open} />
@@ -69,6 +72,7 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingRight: pad,
   },
+  buffer: { position: 'absolute', left: 0, top: 0, height: 2, backgroundColor: c.faint },
   progress: { position: 'absolute', left: 0, top: 0, height: 2, backgroundColor: c.accent },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: pad, height: '100%' },
   thumb: { width: 42, height: 42, borderRadius: 6 },

@@ -36,7 +36,7 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
   current?.abort();
   const session = new LoadSession();
   current = session;
-  player.set({ itemId: id, loading: true, error: null, waitingUntil: null, chapters: item.chapters ?? [] });
+  player.set({ itemId: id, loading: true, error: null, waitingUntil: null, buffered: 0, chapters: item.chapters ?? [] });
 
   const unsubscribe = net.subscribe((e) => {
     if (e.type === 'waiting' && current === session) player.set({ waitingUntil: e.until });

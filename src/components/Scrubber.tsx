@@ -13,7 +13,7 @@ export const fmtTime = (sec: number) => {
 };
 
 /** Seeks on release only. Disabled until duration is known. */
-export function Scrubber({ position, duration }: { position: number; duration: number }) {
+export function Scrubber({ position, duration, buffered = 0 }: { position: number; duration: number; buffered?: number }) {
   const [drag, setDrag] = useState<number | null>(null);
   const width = useRef(1);
   const left = useRef(0);
@@ -37,6 +37,7 @@ export function Scrubber({ position, duration }: { position: number; duration: n
 
   const shown = drag ?? position;
   const frac = enabled ? Math.min(1, shown / duration) : 0;
+  const bufFrac = enabled ? Math.min(1, Math.max(0, buffered / duration)) : 0;
 
   return (
     <View style={{ opacity: enabled ? 1 : 0.4 }}>
@@ -50,6 +51,8 @@ export function Scrubber({ position, duration }: { position: number; duration: n
         {...touch}
       >
         <View style={s.track} pointerEvents="none">
+          {/* Lighter strip: how far ahead the audio is already downloaded. */}
+          <View style={[s.buffer, { width: `${bufFrac * 100}%` }]} />
           <View style={[s.fill, { width: `${frac * 100}%` }]} />
         </View>
         <View style={[s.knob, { left: `${frac * 100}%` }]} pointerEvents="none" />
@@ -65,6 +68,7 @@ export function Scrubber({ position, duration }: { position: number; duration: n
 const s = StyleSheet.create({
   hit: { height: 32, justifyContent: 'center' },
   track: { height: 3, backgroundColor: c.border, borderRadius: 2, overflow: 'hidden' },
+  buffer: { position: 'absolute', left: 0, top: 0, height: 3, backgroundColor: c.faint },
   fill: { height: 3, backgroundColor: c.accent },
   knob: {
     position: 'absolute',

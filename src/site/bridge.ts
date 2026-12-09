@@ -137,8 +137,15 @@ export function allowNavigation(url: string, isTopFrame: boolean, allowedHosts: 
   return u.protocol === 'https:' && allowedHosts.some((h) => h.toLowerCase() === u.hostname.toLowerCase());
 }
 
-export function createBridge(opts: { allowedHosts: readonly string[]; timeoutMs?: number }) {
+export function createBridge(opts: {
+  allowedHosts: readonly string[];
+  timeoutMs?: number;
+  /** Adapter's page compactor (keeps only what its parsers read); falls back to stripPage. */
+  compact?: (html: string) => string | null;
+}) {
   const timeoutMs = opts.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  /** Pages are shrunk before they reach siteNet (and so its cache). Challenge checks use the full page. */
+  const shrink = (html: string) => opts.compact?.(html) ?? stripPage(html);
   const siteHosts = opts.allowedHosts.filter((h) => !h.endsWith('cloudflare.com'));
   let handler: BridgeHandler | null = null;
   /** The WebView holds a normal site page, so same-origin fetch() works. */
@@ -191,7 +198,7 @@ export function createBridge(opts: { allowedHosts: readonly string[]; timeoutMs?
     if (lastPage && sameDoc(lastPage.url, url) && Date.now() - lastPage.at < LAST_PAGE_REUSE_MS) {
       const page = lastPage;
       lastPage = null;
-      return makeResponse(200, page.url, { 'content-type': 'text/html' }, stripPage(page.html));
+      return makeResponse(200, page.url, { 'content-type': 'text/html' }, shrink(page.html));
     }
     lastPage = null;
     const signal = init?.signal ?? undefined;
@@ -279,7 +286,7 @@ export function createBridge(opts: { allowedHosts: readonly string[]; timeoutMs?
           p,
           challengeShown
             ? makeResponse(status === 200 ? 403 : status, m.url, { 'cf-mitigated': 'challenge', 'content-type': 'text/html' }, '')
-            : makeResponse(status, m.url, { 'content-type': 'text/html' }, stripPage(m.html)),
+            : makeResponse(status, m.url, { 'content-type': 'text/html' }, shrink(m.html)),
         );
       } else if (!pending && onSite) {
         lastPage = { url: m.url, html: m.html, at: Date.now() };
@@ -298,7 +305,7 @@ export function createBridge(opts: { allowedHosts: readonly string[]; timeoutMs?
       if (!headers['cf-mitigated'] && looksLikeChallenge(text, m.status)) headers['cf-mitigated'] = 'challenge';
       if (headers['cf-mitigated']) onSite = false; // next request must be a navigation
       const html = /html/i.test(headers['content-type'] ?? 'text/html');
-      settle(pending, makeResponse(m.status, m.url || pending.url, headers, html ? stripPage(text) : text));
+      settle(pending, makeResponse(m.status, m.url || pending.url, headers, html ? shrink(text) : text));
     },
     /** Parse a raw postMessage payload; ignores anything that isn't ours. */
     onMessage(raw: string) {

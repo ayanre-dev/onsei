@@ -43,7 +43,7 @@ export default async function service(): Promise<void> {
   });
 
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, (e) => {
-    player.set({ position: e.position, duration: e.duration });
+    player.set({ position: e.position, duration: e.duration, buffered: e.buffered ?? 0 });
     if (Date.now() - lastSaved >= 15_000) saveNow();
   });
 

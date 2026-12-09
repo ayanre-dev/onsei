@@ -18,7 +18,10 @@ type CatalogAdapter = SiteAdapter & { catalog: SiteCatalog };
 export const catalogAdapter: CatalogAdapter | null =
   (adapters.find((a) => a.catalog) as CatalogAdapter | undefined) ?? null;
 
-export const bridge = createBridge({ allowedHosts: catalogAdapter?.catalog.allowedHosts ?? [] });
+export const bridge = createBridge({
+  allowedHosts: catalogAdapter?.catalog.allowedHosts ?? [],
+  compact: catalogAdapter?.catalog.compactPage,
+});
 
 /**
  * Pages are fetched by the WebView, but through the same pipeline as everything else.

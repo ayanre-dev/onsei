@@ -28,8 +28,9 @@ export const WAKE_JITTER_MS: [number, number] = [1000, 3000];
 export const MAX_ID3_TAG_BYTES = 4 * 1024 * 1024;
 export const BUDGET_WARN_FRACTION = 0.8;
 export const MIN_USER_BUDGET = 20;
-export const PAGE_CACHE_MAX_ENTRIES = 200;
-/** Total cached text, in characters. Older entries are evicted first (pages can be 100+ KB). */
-export const PAGE_CACHE_MAX_CHARS = 4_000_000;
+/** LRU. Site pages are compacted (~13 K listing, ~35 K item), so this is ~250-400 pages for offline reading (D45). */
+export const PAGE_CACHE_MAX_ENTRIES = 400;
+/** Total cached text, in characters. Older entries are evicted first. */
+export const PAGE_CACHE_MAX_CHARS = 8_000_000;
 export const SEEK_MIN_INTERVAL_MS = 1000;
 export const LOG_SIZE = 200;

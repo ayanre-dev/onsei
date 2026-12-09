@@ -321,6 +321,93 @@ function readComments(root: HtmlNode, pageUrl: string): CatalogComments {
   return { items, ...(olderUrl ? { olderUrl } : {}) };
 }
 
+// ---- Compact pages for the offline cache (D45) ---------------------------------------------
+
+/** Every element a parser above reads. Kept whole (with its subtree), in page order. */
+function keepForParsers(node: HtmlNode): boolean {
+  const id = node.attrs.id;
+  return (
+    node.tag === 'title' ||
+    node.tag === 'h1' ||
+    node.tag === 'video' ||
+    node.tag === 'source' ||
+    (node.tag === 'meta' && node.attrs.property?.toLowerCase() === 'og:image') ||
+    id === 'menu-slide-in' ||
+    hasClass(node, 'site-archive-posts') ||
+    (node.tag === 'a' && hasClass(node, 'next')) ||
+    (node.tag === 'table' && id === 'plyr-chapter-playlist') ||
+    (node.tag === 'ol' && hasClass(node, 'comment-list')) ||
+    (node.tag === 'nav' && hasClass(node, 'comment-navigation'))
+  );
+}
+
+/** Attributes no parser reads; dropped to save space. */
+const DROP_ATTRS = new Set(['style', 'srcset', 'data-srcset', 'sizes', 'decoding', 'loading', 'aria-label', 'role', 'rel', 'width', 'height', 'data-ll-status']);
+const SKIP_TAGS = new Set(['script', 'style', 'svg', 'noscript', 'iframe', 'br']);
+
+const escText = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escAttr = (t: string) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * Serialize so that parseHtml() gives back the same text and children. A node's text is written
+ * before its children, matching how parseHtml collects it; <br> is already in the text as
+ * LINE_BREAK, so the element itself is not written again.
+ */
+function serialize(node: HtmlNode): string {
+  if (SKIP_TAGS.has(node.tag)) return '';
+  const attrs = Object.entries(node.attrs)
+    .filter(([name]) => !DROP_ATTRS.has(name))
+    .map(([name, value]) => ` ${name}="${escAttr(value)}"`)
+    .join('');
+  if (VOID_TAGS.has(node.tag)) return `<${node.tag}${attrs}>`;
+  // Runs of whitespace (but not LINE_BREAK) collapse to one space: every parser collapses them anyway.
+  const text = node.text.replace(/[^\S\u2028]+/g, ' ');
+  return `<${node.tag}${attrs}>${escText(text)}${node.children.map(serialize).join('')}</${node.tag}>`;
+}
+
+/** Top-most descendants matching `pred`, in page order. */
+function topMost(node: HtmlNode, pred: (n: HtmlNode) => boolean): HtmlNode[] {
+  const out: HtmlNode[] = [];
+  const visit = (n: HtmlNode) => {
+    if (pred(n)) out.push(n);
+    else n.children.forEach(visit);
+  };
+  node.children.forEach(visit);
+  return out;
+}
+
+/** A listing keeps only its cards, and each card only its title and images (what parseListing reads). */
+function serializeArchive(archive: HtmlNode): string {
+  const cards = topMost(archive, (n) => hasClass(n, 'site-archive-post'))
+    .map((card) => {
+      const parts = topMost(card, (n) => hasClass(n, 'entry-title') || n.tag === 'img').map(serialize).join('');
+      return `<div class="site-archive-post">${parts}</div>`;
+    })
+    .join('');
+  return `<div class="site-archive-posts">${cards}</div>`;
+}
+
+/**
+ * Only the parts of a page the parsers read (menu, listing cards, next link, title, media,
+ * chapters, comments): roughly a tenth of a stripped page, so the offline cache holds hundreds of
+ * pages. Parsing the result gives the same output as parsing the full page (tested on every
+ * fixture). Returns null when nothing recognisable is on the page (the caller keeps the page).
+ */
+export function compactPage(html: string): string | null {
+  const root = parseHtml(html);
+  const kept: string[] = [];
+  const visit = (node: HtmlNode) => {
+    if (keepForParsers(node)) {
+      kept.push(hasClass(node, 'site-archive-posts') ? serializeArchive(node) : serialize(node));
+      return;
+    }
+    node.children.forEach(visit);
+  };
+  visit(root);
+  if (kept.length === 0) return null;
+  return `<html><body>${kept.join('')}</body></html>`;
+}
+
 /** "01:10:02" / "7:36" → seconds. */
 function clockToSeconds(text: string): number {
   const parts = text.trim().split(':').map((p) => Number(p));

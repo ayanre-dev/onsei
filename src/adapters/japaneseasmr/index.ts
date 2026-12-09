@@ -1,6 +1,7 @@
 import { catalogRequiresWebView, parseError } from '../../errors';
 import type { SiteAdapter } from '../types';
 import {
+  compactPage,
   parseComments,
   parseItem,
   parseListing,
@@ -37,6 +38,7 @@ const japaneseasmr: SiteAdapter = {
     parseListing,
     parseItem,
     parseComments,
+    compactPage,
   },
   async resolve(url, ctx) {
     if (ctx.transport !== 'webview') throw catalogRequiresWebView();

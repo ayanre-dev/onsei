@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { AppError } from '../../../errors';
 import { LoadSession, type NetClient } from '../../../net/client';
 import { adapterFor } from '../../registry';
-import { parseComments, parseItem, parseListing, parseMenu } from '../parse';
+import { compactPage, parseComments, parseItem, parseListing, parseMenu } from '../parse';
 import { stripPage } from '../../../site/bridge';
 
 const fixtures = join(__dirname, 'fixtures');
@@ -105,6 +105,41 @@ describe('JapaneseASMR catalog parsers', () => {
       ],
     });
     expect(parseItem(page(''), 'https://japaneseasmr.com/1/').comments).toEqual({ items: [] });
+  });
+
+  it.each([
+    ['home.html', 'https://japaneseasmr.com/', 'listing'],
+    ['category-p1.html', 'https://japaneseasmr.com/tag/lovey-dovey/', 'listing'],
+    ['search.html', 'https://japaneseasmr.com/?s=test', 'listing'],
+    ['item-1.html', 'https://japaneseasmr.com/152833/', 'item'],
+  ])('compacted %s parses exactly like the full page and is much smaller', (name, url, kind) => {
+    const raw = readFixture(name);
+    const small = compactPage(raw)!;
+    expect(small).toBeTruthy();
+    const all = (html: string) => {
+      const attempt = <T,>(f: () => T) => {
+        try {
+          return f();
+        } catch (e) {
+          return e instanceof AppError ? `error:${e.kind}` : e;
+        }
+      };
+      return {
+        menu: attempt(() => parseMenu(html)),
+        ...(kind === 'listing' ? { listing: attempt(() => parseListing(html, url)) } : {}),
+        ...(kind === 'item' ? { item: attempt(() => parseItem(html, url)) } : {}),
+        ...(kind === 'item' ? { comments: attempt(() => parseComments(html, url)) } : {}),
+      };
+    };
+    expect(all(small)).toEqual(all(raw));
+    // Compacting the stripped page (what older cache entries hold) gives the same result too.
+    expect(all(compactPage(stripPage(raw))!)).toEqual(all(raw));
+    expect(small.length).toBeLessThan(stripPage(raw).length / 2);
+    console.log(`${name}: full ${raw.length}, stripped ${stripPage(raw).length}, compact ${small.length}`);
+  });
+
+  it('compactPage returns null for pages it does not recognise', () => {
+    expect(compactPage('<html><body><p>Just a moment...</p></body></html>')).toBeNull();
   });
 
   it('keeps chapters after the cache strips the page', () => {
