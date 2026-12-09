@@ -3,7 +3,7 @@
 // and its cookies never leave it.
 
 import { type ComponentType, type Ref, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview';
 import type {
@@ -14,7 +14,7 @@ import type {
   WebViewNavigationEvent,
 } from 'react-native-webview/lib/WebViewTypes';
 import { c, pad } from '../theme';
-import { CURTAIN_SCRIPT, PAGE_SCRIPT, allowNavigation } from './bridge';
+import { PAGE_SCRIPT, allowNavigation } from './bridge';
 import { bridge, cancelCheck, catalogAdapter, useCheck } from './index';
 
 // The package's class typings collapse to `never` under React 19 types; this is the same component.
@@ -37,6 +37,22 @@ export function SiteWebView() {
   const loaded = useRef(false);
   const check = useCheck();
   const insets = useSafeAreaInsets();
+  // While the check is open, a native black cover hides every page except the check itself, so
+  // the person never sees the site or its ads. It sits OVER the WebView: the page is never touched.
+  const [covered, setCovered] = useState(false);
+  useEffect(
+    () =>
+      bridge.subscribe(() => {
+        if (bridge.onChallenge) setCovered(false);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!covered) return;
+    // Never leave the person stuck behind the cover: after 20 s show whatever is loaded.
+    const t = setTimeout(() => setCovered(false), 20_000);
+    return () => clearTimeout(t);
+  }, [covered]);
 
   useEffect(() => {
     if (!catalogAdapter) return;
@@ -69,20 +85,23 @@ export function SiteWebView() {
           </Pressable>
         </View>
       )}
+      <View style={{ flex: 1 }}>
       <WebView
         ref={ref}
         source={src ? { uri: src } : BLANK}
         style={{ flex: 1, backgroundColor: c.bg }}
         originWhitelist={['https://*', 'about:*']}
         onShouldStartLoadWithRequest={onShouldStart}
-        injectedJavaScriptBeforeContentLoaded={CURTAIN_SCRIPT}
-        injectedJavaScriptBeforeContentLoadedForMainFrameOnly
         javaScriptCanOpenWindowsAutomatically={false}
         setSupportMultipleWindows={false}
         mediaPlaybackRequiresUserAction
         allowsInlineMediaPlayback={false}
         allowsBackForwardNavigationGestures={false}
         onMessage={(e: WebViewMessageEvent) => bridge.onMessage(e.nativeEvent.data)}
+        onLoadStart={() => {
+          // A new document is loading while the check is open: the site after a pass, or the check again.
+          if (check.visible) setCovered(true);
+        }}
         onLoadEnd={(e: WebViewNavigationEvent | WebViewErrorEvent) => {
           const url = e.nativeEvent.url ?? '';
           if (!url || url === 'about:blank') return;
@@ -90,13 +109,23 @@ export function SiteWebView() {
           ref.current?.injectJavaScript(PAGE_SCRIPT);
         }}
         onHttpError={(e: WebViewHttpErrorEvent) => bridge.onHttpError(e.nativeEvent.statusCode)}
-        onError={(e: WebViewErrorEvent) => bridge.onLoadFailed(e.nativeEvent.description || 'Page failed to load')}
+        onError={(e: WebViewErrorEvent) => {
+          setCovered(false);
+          bridge.onLoadFailed(e.nativeEvent.description || 'Page failed to load');
+        }}
         onContentProcessDidTerminate={() => {
           loaded.current = false;
           bridge.onLoadFailed('In-app browser stopped');
           setSrc(null);
         }}
       />
+      {check.visible && covered && (
+        <View style={s.cover} pointerEvents="none">
+          <ActivityIndicator color={c.muted} />
+          <Text style={s.coverText}>Loading…</Text>
+        </View>
+      )}
+      </View>
     </View>
   );
 }
@@ -116,5 +145,7 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   barText: { color: c.text, fontSize: 15, flex: 1 },
+  cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  coverText: { color: c.muted, fontSize: 13 },
   cancel: { color: c.accent, fontWeight: '600', marginLeft: 12 },
 });

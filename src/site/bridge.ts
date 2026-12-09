@@ -130,44 +130,14 @@ export function fetchScript(id: number, url: string, conditional: Record<string,
 }
 
 /** Read back the loaded document after a navigation. */
-const POST_PAGE = `if(window.__onseiPage)return;window.__onseiPage=1;
-  var html=document.documentElement.outerHTML;if(html.length>${MAX_PAGE_CHARS})html=${JSON.stringify(TOO_LARGE)};
+const POST_PAGE = `var html=document.documentElement.outerHTML;if(html.length>${MAX_PAGE_CHARS})html=${JSON.stringify(TOO_LARGE)};
   window.ReactNativeWebView.postMessage(JSON.stringify({onsei:1,kind:'page',url:location.href,title:document.title,html:html}));`;
 
-/** Reports the page to the app once it has fully loaded (injected on load end, as before D49). */
+/** Reports the page to the app once it has fully loaded (injected on load end). */
 export const PAGE_SCRIPT = `(function(){
   ${POST_PAGE}
 })();true;`;
 
-const CURTAIN_CSS = 'html{visibility:hidden!important;background:#000!important}';
-
-/**
- * Runs at the start of every top-frame document and ONLY changes what is drawn: the page stays
- * invisible (black) unless it is the Cloudflare check, so the person never sees the site or its
- * ads. It does not read, stop or alter the page: the app still reads it after it has fully loaded,
- * exactly as before, because the site's own scripts finish building parts of the page the parsers
- * need. (Reading at DOMContentLoaded and stopping the load broke parsing on the live site; D49.)
- */
-export const CURTAIN_SCRIPT = `(function(){
-  var put=function(){
-    var root=document.head||document.documentElement;
-    if(!root||document.getElementById('onsei-curtain'))return !!root;
-    var st=document.createElement('style');st.id='onsei-curtain';st.textContent=${JSON.stringify(CURTAIN_CSS)};
-    root.appendChild(st);return true;
-  };
-  try{
-    if(!put()){
-      var mo=new MutationObserver(function(){if(put())mo.disconnect();});
-      mo.observe(document,{childList:true,subtree:true});
-    }
-  }catch(e){}
-})();true;`;
-
-/** The curtain's own element, removed from page HTML before anything parses it. */
-const CURTAIN_TAG = /<style id="onsei-curtain">[^<]*<\/style>/g;
-
-/** Shows the page again: sent only when the document is the Cloudflare check. */
-export const REVEAL_SCRIPT = `(function(){var s=document.getElementById('onsei-curtain');if(s)s.remove();})();true;`;
 
 /** Top-frame: https to the site or Cloudflare only. Sub-frames: web content only, no app links. */
 export function allowNavigation(url: string, isTopFrame: boolean, allowedHosts: readonly string[]): boolean {
@@ -320,8 +290,7 @@ export function createBridge(opts: {
       changed();
     },
     /** A document finished loading (posted by PAGE_SCRIPT). */
-    onPage(raw: PageMessage) {
-      const m = { ...raw, html: raw.html.replace(CURTAIN_TAG, '') };
+    onPage(m: PageMessage) {
       if (m.html === TOO_LARGE || m.html.length > MAX_PAGE_CHARS) {
         onChallenge = false;
         onSite = isSiteUrl(m.url);
@@ -333,8 +302,6 @@ export function createBridge(opts: {
       const challengeShown = looksLikeChallenge(m.html, status);
       onChallenge = challengeShown;
       onSite = !challengeShown && isSiteUrl(m.url);
-      // The check must be visible for the person to do it; every other page stays hidden.
-      if (challengeShown) handler?.inject(REVEAL_SCRIPT);
       if (pending?.mode === 'navigate') {
         const p = pending;
         settle(

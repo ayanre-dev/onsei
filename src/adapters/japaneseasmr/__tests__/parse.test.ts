@@ -210,6 +210,11 @@ describe('JapaneseASMR catalog parsers', () => {
     console.log(`${name}: full ${raw.length}, stripped ${stripPage(raw).length}, compact ${small.length}`);
   });
 
+  it('a page without a list names the page it got, so a wrong page is easy to spot', () => {
+    expect(() => parseListing('<html><head><title>Just a moment...</title></head><body></body></html>', 'https://japaneseasmr.com/'))
+      .toThrow('(no list of works on the page "Just a moment...")');
+  });
+
   it('compactPage returns null for pages it does not recognise', () => {
     expect(compactPage('<html><body><p>Just a moment...</p></body></html>')).toBeNull();
   });

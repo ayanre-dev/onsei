@@ -209,10 +209,17 @@ export function parseMenu(html: string): CatalogMenuEntry[] {
   return [...entries.values()];
 }
 
+/** ' "<title>"' of the page that was received, for error messages (says what the app got instead). */
+function pageLabel(root: HtmlNode): string {
+  const t = descendants(root, (n) => n.tag === 'title')[0];
+  const text = t ? textContent(t).slice(0, 60) : '';
+  return text ? ` "${text}"` : ' (page has no title)';
+}
+
 export function parseListing(html: string, pageUrl: string): CatalogListing {
   const root = parseHtml(html);
   const archive = descendants(root, (node) => hasClass(node, 'site-archive-posts'))[0];
-  if (!archive) throw parseError('This site changed; the adapter needs an update. (no list of works on the page)');
+  if (!archive) throw parseError(`This site changed; the adapter needs an update. (no list of works on the page${pageLabel(root)})`);
 
   const items = descendants(archive, (node) => hasClass(node, 'site-archive-post'))
     .map((card) => {
@@ -254,7 +261,7 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
     ? absoluteUrl(mediaNode.attrs.src ?? '', pageUrl)
     : undefined;
   if (!title || !mediaUrl) {
-    throw parseError(`This site changed; the adapter needs an update. (${!title ? 'no title' : 'no audio link'} on the item page)`);
+    throw parseError(`This site changed; the adapter needs an update. (${!title ? 'no title' : 'no audio link'} on the item page${pageLabel(root)})`);
   }
 
   const thumb = readCover(root, pageUrl);
@@ -579,7 +586,12 @@ export function compactPage(html: string): string | null {
   };
   visit(root);
   if (kept.length === 0) return null;
-  return `<html><body>${kept.join('')}</body></html>`;
+  const out = `<html><body>${kept.join('')}</body></html>`;
+  // Safety net: if compacting lost anything a parser needs, keep the whole page instead.
+  for (const mark of ['site-archive-posts', 'menu-slide-in', '.m3u8', 'plyr-chapter-playlist']) {
+    if (html.includes(mark) && !out.includes(mark)) return null;
+  }
+  return out;
 }
 
 /** "01:10:02" / "7:36" → seconds. */
