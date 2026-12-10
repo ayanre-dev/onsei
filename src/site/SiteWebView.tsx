@@ -16,6 +16,7 @@ import type {
 import { c, pad } from '../theme';
 import { PAGE_SCRIPT, allowNavigation, createCoverState, isChallengeTitle } from './bridge';
 import { bridge, cancelCheck, catalogAdapter, useCheck } from './index';
+import { useT } from '../i18n';
 
 // The package's class typings collapse to `never` under React 19 types; this is the same component.
 type WebViewHandle = { injectJavaScript(js: string): void; reload(): void };
@@ -36,6 +37,7 @@ export function SiteWebView() {
   };
   const loaded = useRef(false);
   const check = useCheck();
+  const t = useT();
   const insets = useSafeAreaInsets();
   // Default-deny (D54): while the check screen is open, a native black cover sits OVER the WebView
   // and is lifted ONLY on a fresh report that the current document is a Cloudflare check (rules
@@ -80,9 +82,9 @@ export function SiteWebView() {
     <View style={check.visible ? s.overlay : s.hidden} pointerEvents={check.visible ? 'auto' : 'none'}>
       {check.visible && (
         <View style={[s.bar, { paddingTop: insets.top + 8 }]}>
-          <Text style={s.barText}>Complete the check to continue</Text>
+          <Text style={s.barText}>{t('check.title')}</Text>
           <Pressable onPress={cancelCheck} hitSlop={10}>
-            <Text style={s.cancel}>Cancel</Text>
+            <Text style={s.cancel}>{t('cancel')}</Text>
           </Pressable>
         </View>
       )}
@@ -160,7 +162,7 @@ export function SiteWebView() {
         <View style={s.cover} pointerEvents="auto">
           <ActivityIndicator color={c.muted} />
           <Text style={s.coverText}>
-            {slow ? 'Still loading. If the check doesn’t appear, tap Cancel and try again.' : 'Loading…'}
+            {slow ? t('check.slow') : t('loading')}
           </Text>
         </View>
       )}

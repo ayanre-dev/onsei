@@ -8,6 +8,7 @@ import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDime
 import { c, pad, radius } from '../theme';
 import { clampAspect, THUMB_ASPECT } from './censor';
 import { Thumb } from './Thumb';
+import { useT } from '../i18n';
 
 const STRIP_H = 66;
 
@@ -58,6 +59,7 @@ export function GalleryViewer({
   start: number | null;
   onClose: () => void;
 }) {
+  const t = useT();
   const { width, height } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const pageH = height - 140;
@@ -69,7 +71,7 @@ export function GalleryViewer({
             {index + 1} / {images.length}
           </Text>
           <Pressable onPress={onClose} hitSlop={12} style={s.close}>
-            <Text style={s.closeText}>Done</Text>
+            <Text style={s.closeText}>{t('done')}</Text>
           </Pressable>
         </View>
         {start !== null && (
@@ -88,7 +90,7 @@ export function GalleryViewer({
             renderItem={({ item }) => <Page uri={item} title={title} width={width} height={pageH} />}
           />
         )}
-        <Text style={s.hint}>Pinch to zoom · swipe down to close</Text>
+        <Text style={s.hint}>{t('gal.hint')}</Text>
       </View>
     </Modal>
   );

@@ -1,6 +1,7 @@
 // Sleep-timer maths. Pure (no React / RNTP), so it is unit-tested.
 
 import type { Chapter } from '../types';
+import { t } from '../i18n';
 
 /** Fade-out length before the timer stops playback. */
 export const TIME_FADE_SEC = 30;
@@ -51,9 +52,11 @@ export function listenProgress(
   const pos = position && position > 0 ? position : 0;
   // "Track 5/12": which chapter the saved position is in (works with several tracks only).
   const starts = chapterStarts && chapterStarts.length > 1 ? chapterStarts : null;
-  const track = starts ? `Track ${Math.max(1, starts.filter((s) => s <= pos + 0.5).length)}/${starts.length} · ` : '';
-  if (!duration || duration <= 0) return { fraction: 0, label: pos > 0 ? `${track}${fmtCountdown(pos)} in` : null };
-  if (pos >= duration - 30) return { fraction: 1, label: 'Finished' };
-  if (pos <= 0) return { fraction: 0, label: starts ? `${starts.length} tracks` : null };
-  return { fraction: Math.min(1, pos / duration), label: `${track}${fmtCountdown(duration - pos)} left` };
+  const track = starts
+    ? t('prog.track', { i: Math.max(1, starts.filter((s) => s <= pos + 0.5).length), n: starts.length })
+    : '';
+  if (!duration || duration <= 0) return { fraction: 0, label: pos > 0 ? track + t('prog.in', { time: fmtCountdown(pos) }) : null };
+  if (pos >= duration - 30) return { fraction: 1, label: t('prog.finished') };
+  if (pos <= 0) return { fraction: 0, label: starts ? t('prog.tracks', { n: starts.length }) : null };
+  return { fraction: Math.min(1, pos / duration), label: track + t('prog.left', { time: fmtCountdown(duration - pos) }) };
 }

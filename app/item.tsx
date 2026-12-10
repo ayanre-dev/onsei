@@ -17,6 +17,8 @@ import { useStore } from '../src/store/createStore';
 import { library } from '../src/store/library';
 import { pickTagLink, tags as tagStore } from '../src/store/tags';
 import { c, pad, radius } from '../src/theme';
+import { useT } from '../src/i18n';
+import { settings } from '../src/store/settings';
 
 /** Tags shown before "+N more". */
 const TAGS_SHOWN = 10;
@@ -40,6 +42,8 @@ export default function ItemScreen() {
   /** 4:3 like the site until the image itself says otherwise. */
   const [aspect, setAspect] = useState(THUMB_ASPECT);
   const [viewer, setViewer] = useState<number | null>(null);
+  const t = useT();
+  const showTags = useStore(settings, (st) => st.showTags);
 
   const load = useCallback(
     async (refresh = false) => {
@@ -137,10 +141,10 @@ export default function ItemScreen() {
         <View style={s.meta}>
           {item.circle ? (
             <View style={s.metaRow}>
-              <Text style={s.metaLabel}>Circle</Text>
+              <Text style={s.metaLabel}>{t('item.circle')}</Text>
               <View style={s.metaValues}>
                 {item.circleUrl ? (
-                  <Pressable onPress={() => openList({ label: item.circle!, url: item.circleUrl! }, 'Circle')} hitSlop={6}>
+                  <Pressable onPress={() => openList({ label: item.circle!, url: item.circleUrl! }, t('item.circle'))} hitSlop={6}>
                     <Text style={[s.metaValue, s.link]}>{item.circle}</Text>
                   </Pressable>
                 ) : (
@@ -151,11 +155,11 @@ export default function ItemScreen() {
           ) : null}
           {item.cv ? (
             <View style={s.metaRow}>
-              <Text style={s.metaLabel}>CV</Text>
+              <Text style={s.metaLabel}>{t('item.cv')}</Text>
               <View style={s.metaValues}>
                 {item.cvLinks?.length ? (
                   item.cvLinks.map((l) => (
-                    <Pressable key={l.url} onPress={() => openList(l, 'CV')} hitSlop={6}>
+                    <Pressable key={l.url} onPress={() => openList(l, t('item.cv'))} hitSlop={6}>
                       <Text style={[s.metaValue, s.link]}>{l.label}</Text>
                     </Pressable>
                   ))
@@ -168,31 +172,31 @@ export default function ItemScreen() {
         </View>
       ) : null}
 
-      {tags.length ? (
+      {showTags && tags.length ? (
         <View style={s.tags}>
-          {shownTags.map((t) => (
+          {shownTags.map((tag) => (
             <Pressable
-              key={t.url}
-              style={[s.tag, pickedSlugs.has(t.url) && s.tagPicked]}
-              onPress={() => openList(t, '')}
+              key={tag.url}
+              style={[s.tag, pickedSlugs.has(tag.url) && s.tagPicked]}
+              onPress={() => openList(tag, '')}
               onLongPress={() => {
-                if (pickTagLink(t)) setAddedNote(`Added “${t.label}” to search. Open Browse to search.`);
+                if (pickTagLink(tag)) setAddedNote(t('item.tagAdded', { tag: tag.label }));
               }}
               delayLongPress={350}
             >
               <Text style={s.tagText} numberOfLines={1}>
-                {t.label}
+                {tag.label}
               </Text>
             </Pressable>
           ))}
           {tags.length > TAGS_SHOWN ? (
             <Pressable style={[s.tag, s.tagMore]} onPress={() => setAllTags((v) => !v)}>
-              <Text style={s.tagText}>{allTags ? 'Show less' : `+${tags.length - TAGS_SHOWN} more`}</Text>
+              <Text style={s.tagText}>{allTags ? t('showLess') : t('item.moreTags', { n: tags.length - TAGS_SHOWN })}</Text>
             </Pressable>
           ) : null}
         </View>
       ) : null}
-      {tags.length ? <Text style={s.tagHint}>{addedNote ?? 'Tap a tag to see its works · long-press to add it to search'}</Text> : null}
+      {showTags && tags.length ? <Text style={s.tagHint}>{addedNote ?? t('item.tagHint')}</Text> : null}
 
       {item?.offlineCopy != null && (
         <View style={{ marginTop: 12 }}>
@@ -211,38 +215,38 @@ export default function ItemScreen() {
           {loading && !item ? (
             <ActivityIndicator color={c.bg} />
           ) : (
-            <Text style={s.playText}>▶  Play</Text>
+            <Text style={s.playText}>{t('item.play')}</Text>
           )}
         </Pressable>
         <Pressable style={[s.secondary, (!item || saved) && s.disabled]} onPress={add} disabled={!item || !!saved}>
-          <Text style={s.secondaryText}>{saved ? 'In Library' : 'Add to Library'}</Text>
+          <Text style={s.secondaryText}>{saved ? t('item.inLibrary') : t('item.addToLibrary')}</Text>
         </Pressable>
       </View>
 
       {item?.description ? (
         <>
-          <Text style={s.section}>Description</Text>
+          <Text style={s.section}>{t('item.description')}</Text>
           <Description key={url} blocks={item.description} title={title} />
         </>
       ) : null}
 
-      <Text style={s.section}>Chapters</Text>
+      <Text style={s.section}>{t('item.chapters')}</Text>
       {chapters.length > 1 ? (
         chapters.map((ch, i) => (
           <View key={`${ch.start}-${i}`} style={s.chapter}>
             <Text style={s.chTime}>{fmt(ch.start)}</Text>
             <Text style={s.chTitle} numberOfLines={2}>
-              {ch.title}
+              {ch.title === 'Full track' ? t('fullTrack') : ch.title}
             </Text>
           </View>
         ))
       ) : (
-        <Text style={s.hint}>{item ? 'No chapters on the page. Plays as one track.' : ' '}</Text>
+        <Text style={s.hint}>{item ? t('item.noChapters') : ' '}</Text>
       )}
 
       {item ? (
         <>
-          <Text style={s.section}>Comments</Text>
+          <Text style={s.section}>{t('item.comments')}</Text>
           {/* Keyed by page URL so a refreshed page starts its comment paging over. */}
           <Comments key={`${url}:${item.comments?.items[0]?.id ?? ''}`} initial={item.comments ?? { items: [] }} />
         </>

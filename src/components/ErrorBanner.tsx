@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AppError } from '../errors';
 import { c, radius } from '../theme';
+import { getLang, locale, t, useT } from '../i18n';
 
 const fmtLeft = (until: number) => {
   const s = Math.max(0, Math.ceil((until - Date.now()) / 1000));
@@ -11,40 +12,45 @@ const fmtLeft = (until: number) => {
 /** Plain-language text for every error kind. */
 export function messageFor(e: AppError): string {
   const until = e.info.until;
+  const host = e.info.host ?? '';
   switch (e.kind) {
     case 'offline':
-      return 'You are offline. Connect and tap Retry.';
+      return t('err.offline');
     case 'cellular':
-      return 'Streaming on cellular is off. Turn it on in Settings or use Wi-Fi.';
+      return t('err.cellular');
     case 'circuit':
-      return `${e.info.host} asked us to slow down. Paused for ${until ? fmtLeft(until) : 'a while'}.`;
+      return until ? t('err.circuit', { host, time: fmtLeft(until) }) : t('err.circuitNoTime', { host });
     case 'budget':
-      return `Daily request limit reached for ${e.info.host}. Resets at ${until ? new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'midnight'}.`;
+      return until
+        ? t('err.budget', { host, time: new Date(until).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })
+        : t('err.budgetMidnight', { host });
     case 'itemLimit':
-      return 'Too many requests for this item. Stopped to be safe.';
+      return t('err.itemLimit');
     case 'forbidden':
-      return 'Access denied.';
+      return t('err.forbidden');
     case 'gone':
-      return 'This item no longer exists.';
+      return t('err.gone');
     case 'server':
-      return 'The server is having problems. Try later.';
+      return t('err.server');
     case 'network':
-      return 'Network error. Check your connection.';
+      return t('err.network');
     case 'notAudio':
-      return 'Got a web page instead of audio. If on public Wi-Fi, sign in to it first.';
+      return t('err.notAudio');
     case 'parse':
-      // The message says which part was missing, e.g. "(no audio link on the item page)".
-      return e.message || 'This site changed; the adapter needs an update.';
+      // The English message says which part was missing, e.g. "(no audio link on the item page)":
+      // kept as a second line so a report can name it.
+      if (getLang() === 'en') return e.message || t('err.parse');
+      return e.message ? `${t('err.parse')}\n${e.message}` : t('err.parse');
     case 'catalog':
-      return 'Open this item from Browse to resolve it in the in-app browser.';
+      return t('err.catalog');
     case 'challenge':
-      return 'The site wants a quick browser check. Complete it yourself to continue.';
+      return t('err.challenge');
     case 'player':
-      return 'The player could not start this track. Tap Retry.';
+      return t('err.player');
     case 'http':
-      return e.info.status === 413
-        ? "This page is too large for the app to show."
-        : `Request failed (${e.info.status}).`;
+      return e.info.status === 413 ? t('err.tooLarge') : t('err.http', { status: e.info.status ?? '?' });
+    case 'aborted':
+      return t('err.aborted');
     default:
       return e.message;
   }
@@ -58,6 +64,7 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel, onCheck }:
   /** Open the in-app browser for a Cloudflare check (person-driven, never automatic). */
   onCheck?: () => void;
 }) {
+  useT();
   const [now, setNow] = useState(() => Date.now());
   const live = waitingUntil || (error?.kind === 'circuit' ? error.info.until : null);
   useEffect(() => {
@@ -69,10 +76,10 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel, onCheck }:
   if (waitingUntil && waitingUntil > now) {
     return (
       <View style={s.box}>
-        <Text style={s.text}>Server asked to slow down — retrying in {fmtLeft(waitingUntil)}</Text>
+        <Text style={s.text}>{t('err.waiting', { time: fmtLeft(waitingUntil) })}</Text>
         {onCancel && (
           <Pressable onPress={onCancel} hitSlop={8}>
-            <Text style={s.action}>Cancel</Text>
+            <Text style={s.action}>{t('cancel')}</Text>
           </Pressable>
         )}
       </View>
@@ -86,12 +93,12 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel, onCheck }:
       <Text style={s.text}>{messageFor(error)}</Text>
       {error.kind === 'challenge' && onCheck && (
         <Pressable onPress={onCheck} hitSlop={8}>
-          <Text style={s.action}>Complete check</Text>
+          <Text style={s.action}>{t('completeCheck')}</Text>
         </Pressable>
       )}
       {canRetry && (
         <Pressable onPress={onRetry} hitSlop={8}>
-          <Text style={s.action}>Retry</Text>
+          <Text style={s.action}>{t('retry')}</Text>
         </Pressable>
       )}
     </View>

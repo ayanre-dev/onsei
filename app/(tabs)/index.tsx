@@ -9,12 +9,14 @@ import { type CatalogMenuEntry, hasCatalog, homeUrl, searchUrl, siteName } from 
 import { useStore } from '../../src/store/createStore';
 import { canStackTags, clearPicked, pickTag, stackedUrl, suggestTags, tags, unpickTag } from '../../src/store/tags';
 import { c, pad, radius } from '../../src/theme';
+import { useT } from '../../src/i18n';
 
 export default function Browse() {
   const state = useListing(homeUrl);
   const { load, abort, current, menu } = state;
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
+  const t = useT();
   const picked = useStore(tags, (s) => s.picked);
   // Re-read when the known list changes (tags learned from an item just opened).
   const known = useStore(tags, (s) => s.known);
@@ -29,7 +31,7 @@ export default function Browse() {
   if (!hasCatalog()) {
     return (
       <View style={s.screen}>
-        <Text style={s.empty}>No site configured.</Text>
+        <Text style={s.empty}>{t('browse.noSite')}</Text>
       </View>
     );
   }
@@ -46,7 +48,7 @@ export default function Browse() {
   };
 
   const home = homeUrl();
-  const chips: CatalogMenuEntry[] = [{ label: 'Home', url: home }, ...menu.filter((m) => m.url !== home)];
+  const chips: CatalogMenuEntry[] = [{ label: t('browse.home'), url: home }, ...menu.filter((m) => m.url !== home)];
 
   return (
     <View style={s.screen}>
@@ -55,7 +57,7 @@ export default function Browse() {
           style={s.input}
           value={query}
           onChangeText={setQuery}
-          placeholder={`Search ${siteName()}`}
+          placeholder={t('browse.search', { site: siteName() })}
           placeholderTextColor={c.faint}
           autoCapitalize="none"
           autoCorrect={false}
@@ -66,38 +68,38 @@ export default function Browse() {
         />
         {picked.length ? (
           <View style={s.picked}>
-            {picked.map((t) => (
-              <Pressable key={t.slug} style={s.pickedChip} onPress={() => unpickTag(t.slug)} hitSlop={4}>
+            {picked.map((tag) => (
+              <Pressable key={tag.slug} style={s.pickedChip} onPress={() => unpickTag(tag.slug)} hitSlop={4}>
                 <Text style={s.pickedText} numberOfLines={1}>
-                  # {t.label}
+                  # {tag.label}
                 </Text>
                 <Text style={s.pickedX}>×</Text>
               </Pressable>
             ))}
             <Pressable onPress={search} style={s.go} hitSlop={6}>
-              <Text style={s.goText}>Search</Text>
+              <Text style={s.goText}>{t('browse.go')}</Text>
             </Pressable>
             {picked.length > 1 ? (
               <Pressable onPress={clearPicked} hitSlop={6}>
-                <Text style={s.clear}>Clear</Text>
+                <Text style={s.clear}>{t('browse.clear')}</Text>
               </Pressable>
             ) : null}
           </View>
         ) : null}
         {suggestions.length ? (
           <View style={s.suggest}>
-            {suggestions.map((t) => (
-              <Pressable key={t.slug} style={s.suggestRow} onPress={() => addTag(t)}>
+            {suggestions.map((tag) => (
+              <Pressable key={tag.slug} style={s.suggestRow} onPress={() => addTag(tag)}>
                 <Text style={s.suggestHash}>#</Text>
                 <Text style={s.suggestText} numberOfLines={1}>
-                  {t.label}
+                  {tag.label}
                 </Text>
-                <Text style={s.suggestAdd}>Add tag</Text>
+                <Text style={s.suggestAdd}>{t('browse.addTag')}</Text>
               </Pressable>
             ))}
           </View>
         ) : focused && !query && canStackTags() ? (
-          <Text style={s.tip}>Type to add tags (all must match) · -word excludes · long-press a tag on an item to add it</Text>
+          <Text style={s.tip}>{t('browse.tip')}</Text>
         ) : null}
       </View>
       <View>

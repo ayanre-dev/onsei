@@ -1,4 +1,9 @@
 import { chapterEnd, fadeVolume, fmtCountdown, listenProgress } from '../sleepMath';
+import { setLang } from '../../i18n';
+
+// Labels are checked in English; Japanese has its own test in i18n.test.ts.
+beforeAll(() => setLang('en'));
+afterAll(() => setLang('ja'));
 
 const chapters = [
   { title: 'One', start: 0 },

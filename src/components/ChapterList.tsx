@@ -4,9 +4,11 @@ import { currentChapterIndex, guardedSeek } from '../player/seek';
 import { c } from '../theme';
 import type { Chapter } from '../types';
 import { fmtTime } from './Scrubber';
+import { useT } from '../i18n';
 
 export function ChapterList({ chapters, position }: { chapters: Chapter[]; position: number }) {
   const active = currentChapterIndex(chapters, position);
+  const t = useT();
   return (
     <FlashList
       data={chapters}
@@ -19,7 +21,7 @@ export function ChapterList({ chapters, position }: { chapters: Chapter[]; posit
         >
           <Text style={[s.num, index === active && s.on]}>{index + 1}</Text>
           <Text style={[s.title, index === active && s.on]} numberOfLines={1}>
-            {item.title}
+            {item.title === 'Full track' ? t('fullTrack') : item.title}
           </Text>
           <Text style={s.time}>{fmtTime(item.start)}</Text>
         </Pressable>

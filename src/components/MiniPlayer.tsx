@@ -12,6 +12,7 @@ import { c, pad } from '../theme';
 import { sleepLabel } from './SleepButton';
 import { useSleep } from '../player/sleep';
 import { Thumb } from './Thumb';
+import { useT } from '../i18n';
 
 export const MINI_PLAYER_HEIGHT = 60;
 
@@ -24,6 +25,7 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
   const buffered = usePlayer((s) => s.buffered);
   const item = useStore(library, (s) => s.items.find((i) => i.id === itemId));
   const playback = usePlaybackState();
+  const t = useT();
   const sleep = sleepLabel(useSleep());
 
   if (!itemId || !item) return null;
@@ -43,23 +45,23 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
     <View style={[s.bar, style]}>
       <View style={[s.buffer, { width: `${bufProgress * 100}%` }]} />
       <View style={[s.progress, { width: `${progress * 100}%` }]} />
-      <Pressable style={s.main} onPress={open} accessibilityLabel={`Now playing: ${item.title}`}>
+      <Pressable style={s.main} onPress={open} accessibilityLabel={t('mini.now', { title: item.title })}>
         <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={open} />
         <View style={{ flex: 1 }}>
           <Text style={s.title} numberOfLines={1}>
             {item.title}
           </Text>
           <Text style={s.sub} numberOfLines={1}>
-            {hasError ? 'Playback stopped. Tap to retry' : buffering ? 'Loading…' : playing ? 'Playing' : 'Paused'}
+            {hasError ? t('mini.stopped') : buffering ? t('loading') : playing ? t('mini.playing') : t('mini.paused')}
             {!hasError && sleep ? ` · ${sleep}` : ''}
           </Text>
         </View>
       </Pressable>
-      <Pressable style={s.button} onPress={toggle} hitSlop={8} accessibilityLabel={playing ? 'Pause' : 'Play'}>
+      <Pressable style={s.button} onPress={toggle} hitSlop={8} accessibilityLabel={playing ? t('mini.pause') : t('mini.play')}>
         {buffering && !hasError ? (
           <ActivityIndicator color={c.muted} />
         ) : (
-          <Text style={s.buttonText}>{playing ? 'Pause' : 'Play'}</Text>
+          <Text style={s.buttonText}>{playing ? t('mini.pause') : t('mini.play')}</Text>
         )}
       </Pressable>
     </View>

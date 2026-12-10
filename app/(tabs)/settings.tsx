@@ -10,11 +10,15 @@ import { clearSavedPages } from '../../src/store/catalog';
 import { useStore } from '../../src/store/createStore';
 import { settings } from '../../src/store/settings';
 import { c, pad, radius } from '../../src/theme';
+import { locale, useT } from '../../src/i18n';
 
 export default function Settings() {
   const allowCellular = useStore(settings, (s) => s.allowCellular);
   const budget = useStore(settings, (s) => s.dailyBudget);
   const censor = useStore(settings, (s) => s.thumbCensor);
+  const language = useStore(settings, (s) => s.language);
+  const showTags = useStore(settings, (s) => s.showTags);
+  const t = useT();
   // Value shown while the slider is being dragged; the setting is saved on release.
   const [dragging, setDragging] = useState<number | null>(null);
   const draft = dragging ?? censor;
@@ -45,11 +49,11 @@ export default function Settings() {
 
   const resetBreakers = () =>
     Alert.alert(
-      'Reset circuit breakers?',
-      'Only do this if you are sure the server is fine again. Retrying a server that is limiting you can get you banned.',
+      t('alert.reset'),
+      t('alert.resetBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Reset', style: 'destructive', onPress: () => {
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('alert.resetOk'), style: 'destructive', onPress: () => {
             net.resetBreakers();
             siteNet.resetBreakers();
           } },
@@ -58,22 +62,22 @@ export default function Settings() {
 
   const clearPages = () =>
     Alert.alert(
-      'Clear saved pages?',
-      'Pages you opened are loaded from the site again the next time you open them, and are no longer readable offline until then. Your library is kept.',
+      t('alert.clearPages'),
+      t('alert.clearPagesBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Clear', style: 'destructive', onPress: clearSavedPages },
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('alert.clearOk'), style: 'destructive', onPress: clearSavedPages },
       ],
     );
 
   const clearImages = () =>
     Alert.alert(
-      'Clear image cache?',
-      'Thumbnails and description images are downloaded again the next time they are shown. Saved pages and your library are kept.',
+      t('alert.clearImages'),
+      t('alert.clearImagesBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('cancel'), style: 'cancel' },
         {
-          text: 'Clear',
+          text: t('alert.clearOk'),
           style: 'destructive',
           onPress: () => {
             void Image.clearMemoryCache();
@@ -87,7 +91,26 @@ export default function Settings() {
     <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, gap: 24 }}>
       <View style={s.card}>
         <View style={s.row}>
-          <Text style={s.label}>Stream on cellular</Text>
+          <Text style={s.label}>{t('set.language')}</Text>
+          <View style={s.segment}>
+            {(['ja', 'en'] as const).map((l) => (
+              <Pressable
+                key={l}
+                style={[s.segItem, language === l && s.segOn]}
+                onPress={() => settings.set({ language: l })}
+                hitSlop={4}
+              >
+                {/* Each language is named in itself, so it can be found from either. */}
+                <Text style={[s.segText, language === l && s.segTextOn]}>{l === 'ja' ? '日本語' : 'English'}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      <View style={s.card}>
+        <View style={s.row}>
+          <Text style={s.label}>{t('set.cellular')}</Text>
           <Switch
             value={allowCellular}
             onValueChange={(v) => settings.set({ allowCellular: v })}
@@ -97,8 +120,8 @@ export default function Settings() {
         </View>
         <View style={[s.row, s.sep]}>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>Daily requests per site</Text>
-            <Text style={s.hint}>Max {DEFAULT_POLICY.dailyBudget}, min {MIN_USER_BUDGET}</Text>
+            <Text style={s.label}>{t('set.budget')}</Text>
+            <Text style={s.hint}>{t('set.budgetHint', { max: DEFAULT_POLICY.dailyBudget, min: MIN_USER_BUDGET })}</Text>
           </View>
           <View style={s.stepper}>
             <Pressable onPress={() => setBudget(budget - 20)} hitSlop={8}>
@@ -115,12 +138,12 @@ export default function Settings() {
       <View style={s.card}>
         <View style={{ padding: 14 }}>
           <View style={[s.row, { padding: 0 }]}>
-            <Text style={s.label}>Thumbnail censor</Text>
+            <Text style={s.label}>{t('set.censor')}</Text>
             <Text style={s.value}>{draft}%</Text>
           </View>
           <Text style={s.hint}>
-            {draft === 0 ? 'Clear' : draft >= 100 ? 'Hidden: images are not downloaded' : 'Pixelated'} · long-press a
-            thumbnail to peek
+            {draft === 0 ? t('set.censorClear') : draft >= 100 ? t('set.censorHidden') : t('set.censorMosaic')}
+            {t('set.censorPeek')}
           </Text>
           <Slider
             style={{ marginTop: 8 }}
@@ -138,44 +161,56 @@ export default function Settings() {
             thumbTintColor={c.text}
           />
         </View>
+        <View style={[s.row, s.sep]}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={s.label}>{t('set.showTags')}</Text>
+            <Text style={s.hint}>{t('set.showTagsHint')}</Text>
+          </View>
+          <Switch
+            value={showTags}
+            onValueChange={(v) => settings.set({ showTags: v })}
+            trackColor={{ false: c.border, true: c.muted }}
+            thumbColor={c.text}
+          />
+        </View>
       </View>
 
       <View style={s.card}>
         <Pressable style={s.row} onPress={clearImages}>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>Clear image cache</Text>
-            <Text style={s.hint}>iOS also clears it by itself when storage runs low</Text>
+            <Text style={s.label}>{t('set.clearImages')}</Text>
+            <Text style={s.hint}>{t('set.clearImagesHint')}</Text>
           </View>
         </Pressable>
         <Pressable style={[s.row, { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth }]} onPress={clearPages}>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>Clear saved pages</Text>
-            <Text style={s.hint}>If a page keeps showing an error, this makes the app load it fresh</Text>
+            <Text style={s.label}>{t('set.clearPages')}</Text>
+            <Text style={s.hint}>{t('set.clearPagesHint')}</Text>
           </View>
         </Pressable>
       </View>
 
       <View style={s.card}>
-        <Text style={[s.label, { padding: 14 }]}>Paused sites</Text>
+        <Text style={[s.label, { padding: 14 }]}>{t('set.paused')}</Text>
         {blocked.length === 0 ? (
-          <Text style={[s.hint, { paddingHorizontal: 14, paddingBottom: 14 }]}>None</Text>
+          <Text style={[s.hint, { paddingHorizontal: 14, paddingBottom: 14 }]}>{t('set.none')}</Text>
         ) : (
           blocked.map((b) => (
             <Text key={b.host} style={[s.hint, { paddingHorizontal: 14, paddingBottom: 8 }]}>
-              {b.host} — until {new Date(b.until).toLocaleTimeString()}
+              {t('set.pausedUntil', { host: b.host, time: new Date(b.until).toLocaleTimeString(locale()) })}
             </Text>
           ))
         )}
         <Pressable style={[s.row, s.sep]} onPress={resetBreakers}>
-          <Text style={s.danger}>Reset circuit breakers</Text>
+          <Text style={s.danger}>{t('set.resetBreakers')}</Text>
         </Pressable>
       </View>
 
       {__DEV__ && (
         <View style={s.card}>
-          <Text style={[s.label, { padding: 14 }]}>Network log</Text>
+          <Text style={[s.label, { padding: 14 }]}>{t('set.networkLog')}</Text>
           {log.length === 0 && (
-            <Text style={[s.hint, { paddingHorizontal: 14, paddingBottom: 14 }]}>No requests yet</Text>
+            <Text style={[s.hint, { paddingHorizontal: 14, paddingBottom: 14 }]}>{t('set.noRequests')}</Text>
           )}
           {log.slice(0, 50).map((e, i) => (
             <Text key={i} style={s.log} numberOfLines={1}>
@@ -207,6 +242,11 @@ const s = StyleSheet.create({
   step: { color: c.text, fontSize: 22, width: 20, textAlign: 'center' },
   value: { color: c.text, fontSize: 15, minWidth: 36, textAlign: 'center', fontVariant: ['tabular-nums'] },
   danger: { color: c.danger, fontSize: 15 },
+  segment: { flexDirection: 'row', borderRadius: 8, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  segItem: { paddingHorizontal: 14, paddingVertical: 6 },
+  segOn: { backgroundColor: c.text },
+  segText: { color: c.muted, fontSize: 14 },
+  segTextOn: { color: c.bg, fontWeight: '600' },
   log: {
     color: c.muted,
     fontSize: 11,

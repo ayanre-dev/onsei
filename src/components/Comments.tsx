@@ -8,16 +8,18 @@ import { AppError, isAppError } from '../errors';
 import { type CatalogComments, completeCheckThenRetry, loadComments } from '../store/catalog';
 import { c, radius } from '../theme';
 import { ErrorBanner } from './ErrorBanner';
+import { locale, useT } from '../i18n';
 
 const fmtDate = (iso?: string) => {
   if (!iso) return '';
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ''
-    : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    : d.toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 export function Comments({ initial }: { initial: CatalogComments }) {
+  const t = useT();
   const [items, setItems] = useState(initial.items);
   const [olderUrl, setOlderUrl] = useState(initial.olderUrl);
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,7 @@ export function Comments({ initial }: { initial: CatalogComments }) {
     });
   };
 
-  if (items.length === 0 && !olderUrl) return <Text style={s.hint}>No comments.</Text>;
+  if (items.length === 0 && !olderUrl) return <Text style={s.hint}>{t('com.none')}</Text>;
 
   return (
     <View>
@@ -80,7 +82,7 @@ export function Comments({ initial }: { initial: CatalogComments }) {
 
       {olderUrl ? (
         <Pressable style={[s.more, busy && { opacity: 0.6 }]} onPress={loadOlder} disabled={busy}>
-          {busy ? <ActivityIndicator color={c.muted} /> : <Text style={s.moreText}>Older comments</Text>}
+          {busy ? <ActivityIndicator color={c.muted} /> : <Text style={s.moreText}>{t('com.older')}</Text>}
         </Pressable>
       ) : null}
     </View>

@@ -12,6 +12,7 @@ import { useStore } from '../store/createStore';
 import { settings } from '../store/settings';
 import { c } from '../theme';
 import { censorLevel, coverCrop, hashComponents, mosaicColors } from './censor';
+import { useT } from '../i18n';
 
 export { THUMB_ASPECT, clampAspect } from './censor';
 
@@ -135,6 +136,7 @@ export function Thumb({
   onAspect?: (aspect: number) => void;
 }) {
   const censor = useStore(settings, (s) => s.thumbCensor);
+  const t = useT();
   const [peek, setPeek] = useState(false);
   const level = censorLevel(censor, peek);
   const letter = (title.trim()[0] ?? '?').toUpperCase();
@@ -170,7 +172,7 @@ export function Thumb({
         </View>
       ) : showRetry ? (
         <View style={s.tile}>
-          <Text style={s.retry}>Image didn&apos;t load{'\n'}Tap to retry</Text>
+          <Text style={s.retry}>{t('img.failed')}</Text>
         </View>
       ) : level.kind === 'clear' ? (
         <Image

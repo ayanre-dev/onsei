@@ -12,6 +12,7 @@ import { c, pad } from '../theme';
 import { ErrorBanner } from './ErrorBanner';
 import { OfflineNote } from './OfflineNote';
 import { THUMB_ASPECT, Thumb } from './Thumb';
+import { useT } from '../i18n';
 
 type Card = CatalogListing['items'][number];
 export type ListingMode = 'replace' | 'more' | 'refresh';
@@ -90,6 +91,7 @@ export type ListingState = ReturnType<typeof useListing>;
 
 export function ListingView({ state }: { state: ListingState }) {
   const { items, busy, error, offlineCopy, current } = state;
+  const t = useT();
   return (
     <>
       {offlineCopy != null && (
@@ -117,7 +119,7 @@ export function ListingView({ state }: { state: ListingState }) {
           onScrollBeginDrag={state.onScroll}
           onEndReached={state.onEnd}
           onEndReachedThreshold={0.4}
-          ListEmptyComponent={busy ? null : <Text style={s.empty}>Nothing here.</Text>}
+          ListEmptyComponent={busy ? null : <Text style={s.empty}>{t('list.empty')}</Text>}
           ListFooterComponent={
             busy === 'more' ? <ActivityIndicator color={c.muted} style={{ margin: 20 }} /> : null
           }

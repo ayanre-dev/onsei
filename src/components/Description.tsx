@@ -8,6 +8,7 @@ import type { DescriptionBlock } from '../adapters/types';
 import { c, radius } from '../theme';
 import { clampAspect, THUMB_ASPECT } from './censor';
 import { Thumb } from './Thumb';
+import { useT } from '../i18n';
 
 /** Description images can be tall banners; keep them between 2:5 and 3:1 so the page never stretches. */
 function DescImage({ url, title }: { url: string; title: string }) {
@@ -24,6 +25,7 @@ function DescImage({ url, title }: { url: string; title: string }) {
 
 export function Description({ blocks, title }: { blocks: DescriptionBlock[]; title: string }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const firstText = blocks.find((b) => b.kind === 'text');
   const imageCount = blocks.filter((b) => b.kind === 'image').length;
 
@@ -37,7 +39,8 @@ export function Description({ blocks, title }: { blocks: DescriptionBlock[]; tit
         ) : null}
         <Pressable style={s.more} onPress={() => setOpen(true)}>
           <Text style={s.moreText}>
-            Show full description{imageCount ? ` (${imageCount} image${imageCount > 1 ? 's' : ''})` : ''}
+            {t('desc.showAll')}
+            {imageCount ? (imageCount > 1 ? t('desc.images', { n: imageCount }) : t('desc.image')) : ''}
           </Text>
         </Pressable>
       </View>
@@ -60,7 +63,7 @@ export function Description({ blocks, title }: { blocks: DescriptionBlock[]; tit
         ),
       )}
       <Pressable style={s.more} onPress={() => setOpen(false)}>
-        <Text style={s.moreText}>Show less</Text>
+        <Text style={s.moreText}>{t('showLess')}</Text>
       </Pressable>
     </View>
   );

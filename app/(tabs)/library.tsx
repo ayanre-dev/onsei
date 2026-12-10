@@ -8,6 +8,7 @@ import { addItem, hostLabel, library, removeItem } from '../../src/store/library
 import type { Item } from '../../src/types';
 import { useStore } from '../../src/store/createStore';
 import { c, pad, radius } from '../../src/theme';
+import { useT } from '../../src/i18n';
 
 /** Site items open their item screen (description, chapters, comments, Play); direct links have only the player. */
 function openItem(item: Item) {
@@ -19,11 +20,12 @@ export default function Library() {
   const items = useStore(library, (s) => s.items);
   const positions = useStore(library, (s) => s.positions);
   const [url, setUrl] = useState('');
+  const t = useT();
 
   const add = () => {
     const u = url.trim();
     if (!/^https?:\/\/\S+$/i.test(u)) {
-      Alert.alert('Not a link', 'Paste an http(s) link to an MP3 or .m3u8 stream.');
+      Alert.alert(t('lib.notLink'), t('lib.notLinkBody'));
       return;
     }
     const item = addItem(u);
@@ -38,7 +40,7 @@ export default function Library() {
           style={s.input}
           value={url}
           onChangeText={setUrl}
-          placeholder="Paste an audio link (.mp3 / .m3u8)"
+          placeholder={t('lib.placeholder')}
           placeholderTextColor={c.faint}
           autoCapitalize="none"
           autoCorrect={false}
@@ -47,7 +49,7 @@ export default function Library() {
           onSubmitEditing={add}
         />
         <Pressable style={s.addBtn} onPress={add}>
-          <Text style={s.addText}>Add</Text>
+          <Text style={s.addText}>{t('lib.add')}</Text>
         </Pressable>
       </View>
 
@@ -55,7 +57,7 @@ export default function Library() {
         data={items}
         keyExtractor={(i) => i.id}
         contentContainerStyle={{ paddingBottom: 40 }}
-        ListEmptyComponent={<Text style={s.empty}>Nothing here yet.</Text>}
+        ListEmptyComponent={<Text style={s.empty}>{t('lib.empty')}</Text>}
         renderItem={({ item }) => {
           const progress = listenProgress(
             positions[item.id],
@@ -67,9 +69,9 @@ export default function Library() {
               style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}
               onPress={() => openItem(item)}
               onLongPress={() =>
-                Alert.alert('Remove?', item.title, [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Remove', style: 'destructive', onPress: () => removeItem(item.id) },
+                Alert.alert(t('lib.remove'), item.title, [
+                  { text: t('cancel'), style: 'cancel' },
+                  { text: t('lib.removeOk'), style: 'destructive', onPress: () => removeItem(item.id) },
                 ])
               }
             >
@@ -82,9 +84,9 @@ export default function Library() {
                 </Text>
                 <Text style={s.meta} numberOfLines={1}>
                   {item.gone
-                    ? 'Gone'
+                    ? t('lib.gone')
                     : [
-                        item.chapters && item.chapters.length > 1 ? `${item.chapters.length} chapters` : null,
+                        item.chapters && item.chapters.length > 1 ? t('lib.chapters', { n: item.chapters.length }) : null,
                         progress.label,
                         hostLabel(item.url),
                       ]

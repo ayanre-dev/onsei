@@ -11,15 +11,17 @@ import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
 import { purgeOldSavedPages } from '../src/store/catalog';
 import { c } from '../src/theme';
+import { useT } from '../src/i18n';
 
 /**
  * A render error anywhere shows this instead of closing the app (release builds have no red box).
  * "Try again" re-renders; nothing is fetched or retried by itself.
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const t = useT();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 24, paddingTop: 96, gap: 16 }}>
-      <Text style={{ color: c.text, fontSize: 20, fontWeight: '600' }}>Something went wrong</Text>
+      <Text style={{ color: c.text, fontSize: 20, fontWeight: '600' }}>{t('crash.title')}</Text>
       <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20 }} selectable>
         {error.message}
       </Text>
@@ -27,13 +29,14 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         onPress={() => void retry()}
         style={{ backgroundColor: c.raised, borderRadius: 10, height: 46, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Text style={{ color: c.text, fontSize: 15 }}>Try again</Text>
+        <Text style={{ color: c.text, fontSize: 15 }}>{t('crash.retry')}</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
 export default function RootLayout() {
+  const t = useT();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -65,7 +68,7 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: c.bg },
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
         <Stack.Screen name="item" options={{ title: '' }} />
         <Stack.Screen name="list" options={{ title: '' }} />
         <Stack.Screen name="player/[id]" options={{ title: '' }} />

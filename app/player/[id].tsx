@@ -13,6 +13,7 @@ import { usePlayer } from '../../src/player/state';
 import { getItem, hostLabel, library } from '../../src/store/library';
 import { useStore } from '../../src/store/createStore';
 import { c, pad } from '../../src/theme';
+import { useT } from '../../src/i18n';
 
 export default function PlayerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,6 +22,7 @@ export default function PlayerScreen() {
   const playback = usePlaybackState();
   const isCurrent = p.itemId === id;
   const playing = isCurrent && playback.state === State.Playing;
+  const t = useT();
 
   // Opening the screen loads the item once. It never reloads on its own.
   useEffect(() => {
@@ -81,7 +83,7 @@ export default function PlayerScreen() {
         <SleepButton hasChapters={isCurrent && p.chapters.length > 1} disabled={!isCurrent || !!p.error} />
       </View>
 
-      <Text style={s.section}>Chapters</Text>
+      <Text style={s.section}>{t('item.chapters')}</Text>
       <View style={{ flex: 1 }}>
         <ChapterList
           chapters={isCurrent && p.chapters.length ? p.chapters : (item.chapters ?? [])}

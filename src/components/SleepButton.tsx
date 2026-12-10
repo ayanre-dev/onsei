@@ -6,18 +6,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cancelSleep, startSleepChapter, startSleepMinutes, useSleep } from '../player/sleep';
 import { fmtCountdown } from '../player/sleepMath';
 import { c, pad, radius } from '../theme';
+import { t, useT } from '../i18n';
 
 const MINUTES = [15, 30, 45, 60, 90, 120];
 
 export function sleepLabel(s: { mode: string; remaining: number | null }): string | null {
   if (s.mode === 'off') return null;
-  if (s.mode === 'chapter') return s.remaining != null ? `Sleep at chapter end · ${fmtCountdown(s.remaining)}` : 'Sleep at chapter end';
-  return s.remaining != null ? `Sleep in ${fmtCountdown(s.remaining)}` : 'Sleep timer on';
+  if (s.mode === 'chapter')
+    return s.remaining != null ? t('sleep.atChapterIn', { time: fmtCountdown(s.remaining) }) : t('sleep.atChapter');
+  return s.remaining != null ? t('sleep.in', { time: fmtCountdown(s.remaining) }) : t('sleep.on');
 }
 
 export function SleepButton({ hasChapters, disabled }: { hasChapters: boolean; disabled?: boolean }) {
   const sleep = useSleep();
   const [open, setOpen] = useState(false);
+  useT();
   const insets = useSafeAreaInsets();
   const label = sleepLabel(sleep);
 
@@ -32,29 +35,29 @@ export function SleepButton({ hasChapters, disabled }: { hasChapters: boolean; d
         style={[s.button, sleep.mode !== 'off' && s.buttonOn, disabled && { opacity: 0.4 }]}
         onPress={() => setOpen(true)}
         disabled={disabled}
-        accessibilityLabel="Sleep timer"
+        accessibilityLabel={t('sleep.title')}
       >
-        <Text style={[s.buttonText, sleep.mode !== 'off' && { color: c.bg }]}>{label ?? 'Sleep timer'}</Text>
+        <Text style={[s.buttonText, sleep.mode !== 'off' && { color: c.bg }]}>{label ?? t('sleep.title')}</Text>
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={s.backdrop} onPress={() => setOpen(false)} />
         <View style={[s.sheet, { paddingBottom: insets.bottom + pad }]}>
-          <Text style={s.sheetTitle}>Sleep timer</Text>
-          <Text style={s.sheetHint}>Fades out, then pauses.</Text>
+          <Text style={s.sheetTitle}>{t('sleep.title')}</Text>
+          <Text style={s.sheetHint}>{t('sleep.hint')}</Text>
           <View style={s.grid}>
             {MINUTES.map((m) => (
               <Pressable key={m} style={s.option} onPress={() => pick(() => startSleepMinutes(m))}>
-                <Text style={s.optionText}>{m < 60 ? `${m} min` : `${m / 60} h`}</Text>
+                <Text style={s.optionText}>{m < 60 ? t('sleep.min', { n: m }) : t('sleep.h', { n: m / 60 })}</Text>
               </Pressable>
             ))}
           </View>
           <Pressable style={[s.option, s.wide]} onPress={() => pick(() => void startSleepChapter())}>
-            <Text style={s.optionText}>{hasChapters ? 'End of this chapter' : 'End of the track'}</Text>
+            <Text style={s.optionText}>{hasChapters ? t('sleep.chapterEnd') : t('sleep.trackEnd')}</Text>
           </Pressable>
           {sleep.mode !== 'off' ? (
             <Pressable style={[s.option, s.wide, s.off]} onPress={() => pick(cancelSleep)}>
-              <Text style={s.optionText}>Turn off</Text>
+              <Text style={s.optionText}>{t('sleep.off')}</Text>
             </Pressable>
           ) : null}
         </View>
