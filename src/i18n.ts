@@ -69,7 +69,7 @@ const S = {
   'set.cellular': ['Stream on cellular', 'モバイル通信で再生'],
   'set.budget': ['Daily requests per site', 'サイトごとの1日のリクエスト数'],
   'set.budgetHint': ['Max {max}, min {min}', '最大 {max}・最小 {min}'],
-  'set.censor': ['Thumbnail censor', 'サムネイルのモザイク'],
+  'set.censor': ['Thumbnail censor', '画像の表示'],
   'set.censorClear': ['Clear', 'そのまま表示'],
   'set.censorHidden': ['Hidden: images are not downloaded', '非表示（画像を読み込みません）'],
   'set.censorMosaic': ['Pixelated', 'モザイク'],
