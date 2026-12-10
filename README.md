@@ -81,7 +81,7 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Item: tap the circle, a CV name and a tag: each opens its list (title shows what was tapped), scrolls to more pages, back returns to the item. "+N more" expands the tags.
 - [ ] Search bar: after opening a few items, typing part of a tag suggests it; add two tags → Search lists works with both (`/tag/a+b/`). Add text too (e.g. `-2020`) → still filtered. Long-press a tag on an item adds it. Library rows show "Track N/M · … left".
 - [ ] Cloudflare check: only the check is visible; when it passes, the screen goes straight back to the app (black for a moment at most, never the site or its ads).
-- [ ] Cloudflare check appears and can be completed (frames are limited to the site + `challenges.cloudflare.com`, D54). If it hangs on "Loading…" for 20 s, the frame rule is the suspect.
+- [x] Cloudflare check appears and can be completed (frames are limited to the site + `challenges.cloudflare.com`, D54). If it hangs on "Loading…" for 20 s, the frame rule is the suspect.
 - [ ] No ad or site page ever shows: tap items, open and cancel the check; nothing opens Safari or the App Store on its own (D54).
 
 ### M6: hardening
