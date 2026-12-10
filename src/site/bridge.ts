@@ -144,6 +144,49 @@ export const PAGE_SCRIPT = `(function(){
 
 
 /**
+ * When the check screen may show the WebView (D54). Default-deny: only a FRESH report that the
+ * current document is a Cloudflare check uncovers it. iOS fires load start while the old document
+ * is still shown, and the next events (navigation state, early progress, a cancelled load's end)
+ * still carry the old title; while a navigation is pending, reports with that old title are
+ * ignored. A successful load end of the URL that started is fresh for certain.
+ */
+export function createCoverState() {
+  let pending: { url: string; staleTitle: string } | null = null;
+  let lastTitle = '';
+  let checkOnScreen = false;
+  // Scheme + host + path: Cloudflare may add or strip a `?__cf_chl…` query on the same page.
+  const sameUrl = (a: string, b: string) => a.split(/[?#]/)[0] === b.split(/[?#]/)[0];
+  return {
+    get checkOnScreen() {
+      return checkOnScreen;
+    },
+    loadStart(url: string) {
+      pending = { url, staleTitle: lastTitle };
+      checkOnScreen = false;
+    },
+    /** Title seen in a progress / navigation-state / page-read event. */
+    report(title: string | undefined, isCheck = isChallengeTitle(title)) {
+      const t = title ?? '';
+      if (pending && t === pending.staleTitle) return;
+      pending = null;
+      lastTitle = t;
+      checkOnScreen = isCheck;
+    },
+    /** Successful load end (not an error). */
+    loadEnd(url: string, title: string | undefined) {
+      if (pending && !sameUrl(url, pending.url)) return this.report(title);
+      pending = null;
+      lastTitle = title ?? '';
+      checkOnScreen = isChallengeTitle(title);
+    },
+    /** Load error or the web process died: whatever is there, cover it. */
+    fail() {
+      checkOnScreen = false;
+    },
+  };
+}
+
+/**
  * Top frame and sub-frames alike: https to the site or Cloudflare only. Ad networks, trackers,
  * pop-unders and app links are refused as frames too, so no ad frame can ever load
  * (Cloudflare's check frame is on challenges.cloudflare.com, which stays allowed).
@@ -341,16 +384,21 @@ export function createBridge(opts: {
       settle(pending, makeResponse(m.status, m.url || pending.url, headers, html ? shrink(text) : text));
     },
     /** Parse a raw postMessage payload; ignores anything that isn't ours. */
-    onMessage(raw: string) {
+    /** Returns the title of a page that was just read (a load-end report), else null. */
+    onMessage(raw: string): { title: string; challenge: boolean } | null {
       let m: PageMessage | FetchMessage;
       try {
         m = JSON.parse(raw);
       } catch {
-        return;
+        return null;
       }
-      if (!m || m.onsei !== 1) return;
-      if (m.kind === 'page') this.onPage(m);
-      else if (m.kind === 'fetch') this.onFetch(m);
+      if (!m || m.onsei !== 1) return null;
+      if (m.kind === 'page') {
+        this.onPage(m);
+        return { title: typeof m.title === 'string' ? m.title : '', challenge: onChallenge };
+      }
+      if (m.kind === 'fetch') this.onFetch(m);
+      return null;
     },
     subscribe(l: () => void) {
       listeners.add(l);

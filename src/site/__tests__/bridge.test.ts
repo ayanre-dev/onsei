@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseItem, parseListing, parseMenu } from '../../adapters/japaneseasmr/parse';
 import { createNetClient } from '../../net/client';
 import { memoryKV } from '../../net/persist';
-import { allowNavigation, createBridge, isChallengeTitle, looksLikeChallenge, MAX_PAGE_CHARS, PAGE_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
+import { allowNavigation, createBridge, createCoverState, isChallengeTitle, looksLikeChallenge, MAX_PAGE_CHARS, PAGE_SCRIPT, stripPage, type BridgeHandler } from '../bridge';
 
 const HOSTS = ['japaneseasmr.com', 'www.japaneseasmr.com', 'challenges.cloudflare.com'];
 const HOME = 'https://japaneseasmr.com/';
@@ -313,5 +313,75 @@ describe('raw WebView messages', () => {
     await reach();
     bridge.onLoadFailed('offline');
     await expect(p).rejects.toThrow('offline');
+  });
+});
+
+describe('check-screen cover (D54: the site is never shown)', () => {
+  const CHECK = 'Just a moment...';
+  const SITE = 'ASMR – Japanese ASMR';
+
+  it('starts covered and stays covered for site pages, blank titles and errors', () => {
+    const c = createCoverState();
+    expect(c.checkOnScreen).toBe(false);
+    c.loadStart(ITEM);
+    c.report('');
+    expect(c.checkOnScreen).toBe(false);
+    c.report(SITE);
+    expect(c.checkOnScreen).toBe(false);
+    c.loadEnd(ITEM, SITE);
+    expect(c.checkOnScreen).toBe(false);
+    c.fail();
+    expect(c.checkOnScreen).toBe(false);
+  });
+
+  it('uncovers for the check as soon as its own title is reported', () => {
+    const c = createCoverState();
+    c.loadStart(ITEM);
+    c.report(CHECK);
+    expect(c.checkOnScreen).toBe(true);
+  });
+
+  it('after the check passes, the old check title can NOT uncover the site page loading next', () => {
+    const c = createCoverState();
+    c.loadStart(ITEM);
+    c.loadEnd(ITEM, CHECK);
+    expect(c.checkOnScreen).toBe(true);
+    // Cloudflare navigates to the site: load start, then events still carrying the old title.
+    c.loadStart(ITEM);
+    expect(c.checkOnScreen).toBe(false);
+    c.report(CHECK); // navigation state fired with the load start
+    c.report(CHECK); // early progress, old document still shown
+    c.report(CHECK, true); // a cancelled load's page read of the old document
+    expect(c.checkOnScreen).toBe(false);
+    c.report(''); // new document committed, title not parsed yet
+    expect(c.checkOnScreen).toBe(false);
+    c.report(SITE);
+    c.loadEnd(ITEM, SITE);
+    expect(c.checkOnScreen).toBe(false);
+  });
+
+  it('a load end for some other URL than the one loading is not trusted as fresh', () => {
+    const c = createCoverState();
+    c.loadEnd(HOME, CHECK);
+    c.loadStart(ITEM);
+    c.loadEnd(HOME, CHECK); // late finish of the old document
+    expect(c.checkOnScreen).toBe(false);
+  });
+
+  it('check shown again after a failed attempt: uncovered at its load end (same title)', () => {
+    const c = createCoverState();
+    c.loadEnd(ITEM, CHECK);
+    c.loadStart(ITEM);
+    c.report(CHECK);
+    expect(c.checkOnScreen).toBe(false);
+    c.loadEnd(`${ITEM}?__cf_chl_rt_tk=abc`, CHECK);
+    expect(c.checkOnScreen).toBe(true);
+  });
+
+  it('a page read as a check by its HTML uncovers even with an unknown title', () => {
+    const c = createCoverState();
+    c.loadStart(ITEM);
+    c.report('しばらくお待ちください', true);
+    expect(c.checkOnScreen).toBe(true);
   });
 });

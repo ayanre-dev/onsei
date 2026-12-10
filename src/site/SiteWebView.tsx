@@ -14,7 +14,7 @@ import type {
   WebViewNavigationEvent,
 } from 'react-native-webview/lib/WebViewTypes';
 import { c, pad } from '../theme';
-import { PAGE_SCRIPT, allowNavigation, isChallengeTitle } from './bridge';
+import { PAGE_SCRIPT, allowNavigation, createCoverState, isChallengeTitle } from './bridge';
 import { bridge, cancelCheck, catalogAdapter, useCheck } from './index';
 
 // The package's class typings collapse to `never` under React 19 types; this is the same component.
@@ -37,22 +37,14 @@ export function SiteWebView() {
   const loaded = useRef(false);
   const check = useCheck();
   const insets = useSafeAreaInsets();
-  // Default-deny: while the check screen is open, a native black cover sits OVER the WebView and
-  // is lifted ONLY while the WebView positively holds a Cloudflare check page. Any other page (the
-  // site, its ads, an error page, a page that's still loading) stays covered: no timeout or error
-  // ever reveals it. The page itself is never touched.
+  // Default-deny (D54): while the check screen is open, a native black cover sits OVER the WebView
+  // and is lifted ONLY on a fresh report that the current document is a Cloudflare check (rules
+  // and stale-title handling in createCoverState). No timeout or error ever reveals the site.
+  const cover = useRef(createCoverState()).current;
   const [checkOnScreen, setCheckOnScreen] = useState(false);
-  const [slow, setSlow] = useState(false);
-  useEffect(
-    () =>
-      bridge.subscribe(() => {
-        // Uncover when a loaded page is read as a check; re-cover when it's read as a site page.
-        if (bridge.onChallenge) setCheckOnScreen(true);
-        else if (bridge.onSite) setCheckOnScreen(false);
-      }),
-    [],
-  );
+  const sync = () => setCheckOnScreen(cover.checkOnScreen);
   const covered = !checkOnScreen;
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!check.visible || !covered) return;
     // Nothing is revealed after a wait; only a native note so nobody is stuck wondering.
@@ -62,10 +54,6 @@ export function SiteWebView() {
       setSlow(false);
     };
   }, [check.visible, covered]);
-  const onTitle = (title: string | undefined) => {
-    if (isChallengeTitle(title)) setCheckOnScreen(true);
-    else if (title) setCheckOnScreen(false);
-  };
 
   useEffect(() => {
     if (!catalogAdapter) return;
@@ -103,23 +91,51 @@ export function SiteWebView() {
         ref={ref}
         source={src ? { uri: src } : BLANK}
         style={{ flex: 1, backgroundColor: c.bg }}
-        originWhitelist={['https://*', 'about:*']}
+        // '*' so EVERY request reaches onShouldStart. With a narrower list, the library itself
+        // sends any non-matching URL (itms-apps://, http://, app schemes) to Linking.openURL, i.e.
+        // an ad could open the App Store or Safari without our guard ever seeing it.
+        originWhitelist={['*']}
         onShouldStartLoadWithRequest={onShouldStart}
         javaScriptCanOpenWindowsAutomatically={false}
+        // Pop-ups: with a handler set, iOS CANCELS every new-window request (window.open, target
+        // _blank, ad pop-unders), even ones from a tap. Without one, react-native-webview would
+        // load the pop-up's URL in this same WebView. The handler deliberately does nothing.
+        onOpenWindow={() => undefined}
+        // Long-press on a link would otherwise show a live preview of the target page with
+        // "Open in Safari"/"Open Link" actions (on by default in the native view).
+        allowsLinkPreview={false}
         setSupportMultipleWindows={false}
         mediaPlaybackRequiresUserAction
         allowsInlineMediaPlayback={false}
         allowsBackForwardNavigationGestures={false}
-        onMessage={(e: WebViewMessageEvent) => bridge.onMessage(e.nativeEvent.data)}
-        onLoadStart={() => {
+        onMessage={(e: WebViewMessageEvent) => {
+          const page = bridge.onMessage(e.nativeEvent.data);
+          // A page read at load end: uncover if it's the check (by its HTML or its title).
+          if (page) {
+            cover.report(page.title, page.challenge || isChallengeTitle(page.title));
+            sync();
+          }
+        }}
+        onLoadStart={(e: WebViewNavigationEvent) => {
           // Every new document starts covered: the site after a pass, or the check again.
-          setCheckOnScreen(false);
+          cover.loadStart(e.nativeEvent.url ?? '');
+          sync();
         }}
         // The check page must show as soon as it starts loading (it can keep loading for a long
         // time): uncover the moment iOS reports its title, without waiting for load end.
-        onLoadProgress={(e) => onTitle(e.nativeEvent.title)}
-        onNavigationStateChange={(e) => onTitle(e.title)}
+        onLoadProgress={(e) => {
+          cover.report(e.nativeEvent.title);
+          sync();
+        }}
+        onNavigationStateChange={(e) => {
+          cover.report(e.title);
+          sync();
+        }}
         onLoadEnd={(e: WebViewNavigationEvent | WebViewErrorEvent) => {
+          // A successful load end is the new document for certain: its title is fresh.
+          if ('code' in e.nativeEvent) cover.fail();
+          else cover.loadEnd(e.nativeEvent.url ?? '', e.nativeEvent.title);
+          sync();
           const url = e.nativeEvent.url ?? '';
           if (!url || url === 'about:blank') return;
           loaded.current = true;
@@ -127,11 +143,13 @@ export function SiteWebView() {
         }}
         onHttpError={(e: WebViewHttpErrorEvent) => bridge.onHttpError(e.nativeEvent.statusCode)}
         onError={(e: WebViewErrorEvent) => {
-          setCheckOnScreen(false);
+          cover.fail();
+          sync();
           bridge.onLoadFailed(e.nativeEvent.description || 'Page failed to load');
         }}
         onContentProcessDidTerminate={() => {
-          setCheckOnScreen(false);
+          cover.fail();
+          sync();
           loaded.current = false;
           bridge.onLoadFailed('In-app browser stopped');
           setSrc(null);
@@ -142,7 +160,7 @@ export function SiteWebView() {
         <View style={s.cover} pointerEvents="auto">
           <ActivityIndicator color={c.muted} />
           <Text style={s.coverText}>
-            {slow ? 'Still waiting for the check. Tap Cancel and try again.' : 'Loading…'}
+            {slow ? 'Still loading. If the check doesn’t appear, tap Cancel and try again.' : 'Loading…'}
           </Text>
         </View>
       )}
