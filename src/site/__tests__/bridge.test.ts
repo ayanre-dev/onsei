@@ -256,8 +256,15 @@ describe('navigation allow-list', () => {
     expect(allowNavigation('about:blank', true, HOSTS)).toBe(true);
   });
 
-  it('sub-frames: web content only, never app links', () => {
-    expect(allowNavigation('https://ads.example/frame', false, HOSTS)).toBe(true);
+  it('sub-frames: the site and Cloudflare only, so no ad frame loads', () => {
+    expect(allowNavigation('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x', false, HOSTS)).toBe(true);
+    expect(allowNavigation('https://japaneseasmr.com/embed/', false, HOSTS)).toBe(true);
+    expect(allowNavigation('about:srcdoc', false, HOSTS)).toBe(true);
+    expect(allowNavigation('https://ads.example/frame', false, HOSTS)).toBe(false);
+    expect(allowNavigation('https://googleads.g.doubleclick.net/x', false, HOSTS)).toBe(false);
+    expect(allowNavigation('http://japaneseasmr.com/', false, HOSTS)).toBe(false);
+    expect(allowNavigation('data:text/html,<p>ad</p>', false, HOSTS)).toBe(false);
+    expect(allowNavigation('blob:https://japaneseasmr.com/1', false, HOSTS)).toBe(false);
     expect(allowNavigation('intent://x', false, HOSTS)).toBe(false);
     expect(allowNavigation('tel:123', false, HOSTS)).toBe(false);
   });

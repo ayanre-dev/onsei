@@ -37,22 +37,35 @@ export function SiteWebView() {
   const loaded = useRef(false);
   const check = useCheck();
   const insets = useSafeAreaInsets();
-  // While the check is open, a native black cover hides every page except the check itself, so
-  // the person never sees the site or its ads. It sits OVER the WebView: the page is never touched.
-  const [covered, setCovered] = useState(false);
+  // Default-deny: while the check screen is open, a native black cover sits OVER the WebView and
+  // is lifted ONLY while the WebView positively holds a Cloudflare check page. Any other page (the
+  // site, its ads, an error page, a page that's still loading) stays covered: no timeout or error
+  // ever reveals it. The page itself is never touched.
+  const [checkOnScreen, setCheckOnScreen] = useState(false);
+  const [slow, setSlow] = useState(false);
   useEffect(
     () =>
       bridge.subscribe(() => {
-        if (bridge.onChallenge) setCovered(false);
+        // Uncover when a loaded page is read as a check; re-cover when it's read as a site page.
+        if (bridge.onChallenge) setCheckOnScreen(true);
+        else if (bridge.onSite) setCheckOnScreen(false);
       }),
     [],
   );
+  const covered = !checkOnScreen;
   useEffect(() => {
-    if (!covered) return;
-    // Never leave the person stuck behind the cover: after 8 s show whatever is loaded.
-    const t = setTimeout(() => setCovered(false), 8_000);
-    return () => clearTimeout(t);
-  }, [covered]);
+    if (!check.visible || !covered) return;
+    // Nothing is revealed after a wait; only a native note so nobody is stuck wondering.
+    const t = setTimeout(() => setSlow(true), 20_000);
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [check.visible, covered]);
+  const onTitle = (title: string | undefined) => {
+    if (isChallengeTitle(title)) setCheckOnScreen(true);
+    else if (title) setCheckOnScreen(false);
+  };
 
   useEffect(() => {
     if (!catalogAdapter) return;
@@ -99,17 +112,13 @@ export function SiteWebView() {
         allowsBackForwardNavigationGestures={false}
         onMessage={(e: WebViewMessageEvent) => bridge.onMessage(e.nativeEvent.data)}
         onLoadStart={() => {
-          // A new document is loading while the check is open: the site after a pass, or the check again.
-          if (check.visible) setCovered(true);
+          // Every new document starts covered: the site after a pass, or the check again.
+          setCheckOnScreen(false);
         }}
         // The check page must show as soon as it starts loading (it can keep loading for a long
-        // time): lift the cover the moment iOS reports its title, without waiting for load end.
-        onLoadProgress={(e) => {
-          if (isChallengeTitle(e.nativeEvent.title)) setCovered(false);
-        }}
-        onNavigationStateChange={(e) => {
-          if (isChallengeTitle(e.title)) setCovered(false);
-        }}
+        // time): uncover the moment iOS reports its title, without waiting for load end.
+        onLoadProgress={(e) => onTitle(e.nativeEvent.title)}
+        onNavigationStateChange={(e) => onTitle(e.title)}
         onLoadEnd={(e: WebViewNavigationEvent | WebViewErrorEvent) => {
           const url = e.nativeEvent.url ?? '';
           if (!url || url === 'about:blank') return;
@@ -118,19 +127,23 @@ export function SiteWebView() {
         }}
         onHttpError={(e: WebViewHttpErrorEvent) => bridge.onHttpError(e.nativeEvent.statusCode)}
         onError={(e: WebViewErrorEvent) => {
-          setCovered(false);
+          setCheckOnScreen(false);
           bridge.onLoadFailed(e.nativeEvent.description || 'Page failed to load');
         }}
         onContentProcessDidTerminate={() => {
+          setCheckOnScreen(false);
           loaded.current = false;
           bridge.onLoadFailed('In-app browser stopped');
           setSrc(null);
         }}
       />
       {check.visible && covered && (
-        <View style={s.cover} pointerEvents="none">
+        // Catches every touch, so nothing on a covered page can be tapped through it.
+        <View style={s.cover} pointerEvents="auto">
           <ActivityIndicator color={c.muted} />
-          <Text style={s.coverText}>Loading…</Text>
+          <Text style={s.coverText}>
+            {slow ? 'Still waiting for the check. Tap Cancel and try again.' : 'Loading…'}
+          </Text>
         </View>
       )}
       </View>

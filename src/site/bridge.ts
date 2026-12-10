@@ -143,8 +143,12 @@ export const PAGE_SCRIPT = `(function(){
 })();true;`;
 
 
-/** Top-frame: https to the site or Cloudflare only. Sub-frames: web content only, no app links. */
-export function allowNavigation(url: string, isTopFrame: boolean, allowedHosts: readonly string[]): boolean {
+/**
+ * Top frame and sub-frames alike: https to the site or Cloudflare only. Ad networks, trackers,
+ * pop-unders and app links are refused as frames too, so no ad frame can ever load
+ * (Cloudflare's check frame is on challenges.cloudflare.com, which stays allowed).
+ */
+export function allowNavigation(url: string, _isTopFrame: boolean, allowedHosts: readonly string[]): boolean {
   if (url === 'about:blank' || url.startsWith('about:srcdoc')) return true;
   let u: URL;
   try {
@@ -152,7 +156,6 @@ export function allowNavigation(url: string, isTopFrame: boolean, allowedHosts: 
   } catch {
     return false;
   }
-  if (!isTopFrame) return u.protocol === 'https:' || u.protocol === 'data:' || u.protocol === 'blob:';
   return u.protocol === 'https:' && allowedHosts.some((h) => h.toLowerCase() === u.hostname.toLowerCase());
 }
 
