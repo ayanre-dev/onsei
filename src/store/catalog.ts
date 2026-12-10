@@ -19,6 +19,8 @@ export interface Offline {
 export interface LoadOpts {
   /** Pull-to-refresh: skip a fresh cache entry. */
   refresh?: boolean;
+  /** A following page of a list: don't use a saved copy older than the list's first page (D56). */
+  savedAfter?: number;
   signal?: AbortSignal;
 }
 
@@ -27,19 +29,22 @@ function need() {
   return catalogAdapter;
 }
 
-async function page(url: string, opts: LoadOpts): Promise<{ html: string; url: string } & Offline> {
+async function page(url: string, opts: LoadOpts): Promise<{ html: string; url: string; savedAt: number } & Offline> {
   const a = need();
   const res = await siteNet.get(url, {
     headers: a.headers?.() ?? {},
     cache: true,
     bypassCache: opts.refresh,
+    ...(opts.savedAfter != null ? { savedAfter: opts.savedAfter } : {}),
     // Offline: show the copy saved the last time this page was opened. Costs no request.
     staleIfOffline: true,
     signal: opts.signal,
     policy: a.policy,
   });
   if (res.text == null) throw new AppError('parse', 'This site changed; the adapter needs an update.');
-  return { html: res.text, url: res.url || url, ...(res.stale ? { offlineCopy: res.savedAt ?? 0 } : {}) };
+  // When this copy of the page was downloaded: now, or when the saved copy was made.
+  const savedAt = res.fromCache ? res.savedAt ?? 0 : Date.now();
+  return { html: res.text, url: res.url || url, savedAt, ...(res.stale ? { offlineCopy: res.savedAt ?? 0 } : {}) };
 }
 
 export const hasCatalog = () => catalogAdapter != null;
@@ -94,7 +99,7 @@ export const clearSavedPages = () => siteNet.clearCache();
 export async function loadListing(
   url: string,
   opts: LoadOpts = {},
-): Promise<CatalogListing & { menu: CatalogMenuEntry[] } & Offline> {
+): Promise<CatalogListing & { menu: CatalogMenuEntry[]; savedAt: number } & Offline> {
   const a = need();
   const p = await page(url, opts);
   const listing = parsed(url, p, () => a.catalog.parseListing(p.html, p.url));
@@ -104,7 +109,7 @@ export async function loadListing(
   } catch {
     // a listing without a menu is still a listing
   }
-  return { ...listing, menu, ...offlineOf(p) };
+  return { ...listing, menu, savedAt: p.savedAt, ...offlineOf(p) };
 }
 
 const offlineOf = (p: Offline): Offline => (p.offlineCopy != null ? { offlineCopy: p.offlineCopy } : {});

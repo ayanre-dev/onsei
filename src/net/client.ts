@@ -80,6 +80,11 @@ export interface GetOptions {
   cache?: boolean;
   /** Skip a fresh cache entry (re-resolve of an expired signed URL). */
   bypassCache?: boolean;
+  /**
+   * Use a fresh saved copy only if it was saved at or after this time (ms); an older one is
+   * loaded again. Page 2 of a list must not be older than the page 1 it continues (D56).
+   */
+  savedAfter?: number;
   /** Offline: answer with a saved (even expired) copy instead of OfflineError. Sends nothing. */
   staleIfOffline?: boolean;
   /** Return the body as bytes instead of text. */
@@ -149,7 +154,7 @@ export function createNetClient(deps: NetDeps) {
     // Cache
     if (opts.cache && !opts.bypassCache) {
       const c = cache.fresh(url);
-      if (c) return cachedResponse(c);
+      if (c && (opts.savedAfter == null || (c.savedAt ?? 0) >= opts.savedAfter)) return cachedResponse(c);
     }
 
     // Item first-attempt limit

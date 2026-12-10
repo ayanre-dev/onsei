@@ -27,6 +27,8 @@ export function useListing(fallbackUrl: () => string) {
   /** Offline and showing a saved copy: when it was saved. */
   const [offlineCopy, setOfflineCopy] = useState<number | undefined>();
   const failed = useRef<{ url: string; mode: ListingMode } | null>(null);
+  /** When the list's first page shown was downloaded; later pages must not be older (D56). */
+  const firstSavedAt = useRef<number | undefined>(undefined);
   const inflight = useRef<AbortController | null>(null);
   /** The person has scrolled since the last page arrived (guards against auto-chaining pages). */
   const scrolled = useRef(false);
@@ -40,8 +42,14 @@ export function useListing(fallbackUrl: () => string) {
     setError(null);
     if (mode !== 'more') setCurrent(url);
     try {
-      const page = await loadListing(url, { refresh: mode === 'refresh', signal: ctrl.signal });
+      const savedAfter = mode === 'more' ? firstSavedAt.current : undefined;
+      const page = await loadListing(url, {
+        refresh: mode === 'refresh',
+        signal: ctrl.signal,
+        ...(savedAfter != null ? { savedAfter } : {}),
+      });
       if (ctrl.signal.aborted) return;
+      if (mode !== 'more') firstSavedAt.current = page.savedAt;
       setItems((prev) => {
         if (mode !== 'more') return page.items;
         const seen = new Set(prev.map((i) => i.url));
