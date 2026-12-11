@@ -73,6 +73,27 @@ describe('JapaneseASMR catalog parsers', () => {
     expect(item.chapters?.some((c) => c.title === 'トラックリスト')).toBe(false);
   });
 
+  it('takes the HLS audio, not a video ad above the player (item-2: ad <video> comes first)', () => {
+    const item = parseItem(readFixture('item-2.html'), 'https://japaneseasmr.com/153114/');
+    expect(item.title).toBe('鳥籠のサンドリヨン2');
+    expect(item.mediaUrl).toBe('https://v.weeab0o.xyz/RJ01782283.m3u8');
+    expect(item.thumb).toBe('https://pic.weeabo0.xyz/RJ01782283_img_main.jpg');
+  });
+
+  it('never takes an .mp4 (ads), wherever it sits, and says so when no audio link is left', () => {
+    const page = (body: string) => `<html><head><title>T – Japanese ASMR</title></head><body><h1>T</h1>${body}</body></html>`;
+    const ad = '<video loop src="https://z6v2p9a8.bkcdn.net/library/1/ad.mp4"></video><video><source src="https://n2j9y0x0.bxcdn.net/a/b.mp4"></video>';
+    const player = '<video crossorigin src="blob:https://japaneseasmr.com/x"><source src="https://v.weeab0o.xyz/RJ1.m3u8"></video>';
+    const url = 'https://japaneseasmr.com/1/';
+    expect(parseItem(page(ad + player), url).mediaUrl).toBe('https://v.weeab0o.xyz/RJ1.m3u8');
+    expect(parseItem(page(player + ad), url).mediaUrl).toBe('https://v.weeab0o.xyz/RJ1.m3u8');
+    // HLS wins over an audio file; an audio file is still accepted when there is no playlist.
+    expect(parseItem(page(ad + '<audio src="https://a.example/x.mp3"></audio>' + player), url).mediaUrl).toBe('https://v.weeab0o.xyz/RJ1.m3u8');
+    expect(parseItem(page(ad + '<audio src="https://a.example/x.mp3?t=1"></audio>'), url).mediaUrl).toBe('https://a.example/x.mp3?t=1');
+    expect(() => parseItem(page(ad), url)).toThrow('no audio link');
+    expect(() => parseItem(page('<video src="blob:https://japaneseasmr.com/x"></video>'), url)).toThrow('no audio link');
+  });
+
   it('reads the RJ code, circle and voice actors, and builds the gallery from the cover and description images', () => {
     const item = parseItem(readFixture('item-1.html'), 'https://japaneseasmr.com/152833/');
     expect(item.rj).toBe('RJ01780317');
@@ -184,6 +205,7 @@ describe('JapaneseASMR catalog parsers', () => {
     ['category-p1.html', 'https://japaneseasmr.com/tag/lovey-dovey/', 'listing'],
     ['search.html', 'https://japaneseasmr.com/?s=test', 'listing'],
     ['item-1.html', 'https://japaneseasmr.com/152833/', 'item'],
+    ['item-2.html', 'https://japaneseasmr.com/153114/', 'item'],
   ])('compacted %s parses exactly like the full page and is much smaller', (name, url, kind) => {
     const raw = readFixture(name);
     const small = compactPage(raw)!;

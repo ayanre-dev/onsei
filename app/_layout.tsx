@@ -9,7 +9,7 @@ import { SiteWebView } from '../src/site/SiteWebView';
 import { library } from '../src/store/library';
 import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
-import { purgeOldSavedPages } from '../src/store/catalog';
+import { forgetAdMediaLinks, purgeOldSavedPages } from '../src/store/catalog';
 import { c } from '../src/theme';
 import { useT } from '../src/i18n';
 
@@ -45,6 +45,7 @@ export default function RootLayout() {
       .catch((e) => console.warn('startup', e))
       // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).
       .then(() => purgeOldSavedPages())
+      .then(() => forgetAdMediaLinks())
       .finally(() => setReady(true));
   }, []);
 

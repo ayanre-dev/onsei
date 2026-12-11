@@ -7,7 +7,7 @@ import { USER_AGENT } from '../net/headers';
 import { catalogAdapter, openCheck, siteNet } from '../site';
 import { rememberTags } from './tags';
 import type { Item } from '../types';
-import { addItem, updateItem } from './library';
+import { addItem, library, updateItem } from './library';
 
 export type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry };
 
@@ -90,6 +90,23 @@ export async function purgeOldSavedPages(): Promise<void> {
   } catch {
     // storage unavailable: nothing to purge
   }
+}
+
+/**
+ * Builds before the ad fix could store a video ad (`.mp4`) as a site item's audio link (item-2.html).
+ * Forget those links at startup, so the item is read again from its page instead of probing the ad.
+ * Site audio is HLS; no request is made here.
+ */
+export function forgetAdMediaLinks(): void {
+  const isAd = (url: string) => {
+    try {
+      return /\.mp4$/i.test(new URL(url).pathname);
+    } catch {
+      return false;
+    }
+  };
+  const stale = library.get().items.filter((i) => i.mediaUrl && isCatalogPage(i.url) && isAd(i.mediaUrl));
+  for (const i of stale) updateItem(i.id, { mediaUrl: undefined, totalLength: undefined });
 }
 
 /** Settings → "Clear saved pages". */

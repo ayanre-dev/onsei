@@ -253,13 +253,7 @@ export function parseListing(html: string, pageUrl: string): CatalogListing {
 export function parseItem(html: string, pageUrl: string): CatalogItem {
   const root = parseHtml(html);
   const title = readPageTitle(root);
-  const mediaNode = descendants(root, (node) =>
-    (node.tag === 'source' || node.tag === 'video') &&
-    /\.(?:m3u8|mp4|mp3|m4a|aac|ogg|wav)(?:[?#]|$)/i.test(node.attrs.src ?? ''),
-  )[0];
-  const mediaUrl = mediaNode
-    ? absoluteUrl(mediaNode.attrs.src ?? '', pageUrl)
-    : undefined;
+  const mediaUrl = readMediaUrl(root, pageUrl);
   if (!title || !mediaUrl) {
     throw parseError(`This site changed; the adapter needs an update. (${!title ? 'no title' : 'no audio link'} on the item page${pageLabel(root)})`);
   }
@@ -279,6 +273,24 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
     ...(description ? { description } : {}),
     comments: readComments(root, pageUrl),
   };
+}
+
+const HLS_LINK = /\.m3u8?(?:[?#]|$)/i;
+const AUDIO_FILE_LINK = /\.(?:mp3|m4a|aac|ogg|oga|opus|flac|wav)(?:[?#]|$)/i;
+
+/**
+ * The item's audio: the first HLS playlist (`.m3u8`) in a media element's `src`, else the first
+ * real audio file. Never `.mp4`: the site's audio is HLS, and the `.mp4` files on its pages are
+ * video ads, which can sit ABOVE the player (item-2.html). Position, classes and `data-poster`
+ * are not relied on: the site's player script and its ads change those, and the page the app
+ * reads live can differ from a saved one.
+ */
+function readMediaUrl(root: HtmlNode, pageUrl: string): string | undefined {
+  const links = descendants(root, (node) => node.tag === 'source' || node.tag === 'video' || node.tag === 'audio')
+    .map((node) => (node.attrs.src ?? '').trim())
+    .filter(Boolean);
+  const pick = links.find((src) => HLS_LINK.test(src)) ?? links.find((src) => AUDIO_FILE_LINK.test(src));
+  return pick ? absoluteUrl(pick, pageUrl) : undefined;
 }
 
 /** An image element's real address: lazy-loading pages keep it in data-src until a script swaps it in. */
@@ -504,6 +516,7 @@ function keepForParsers(node: HtmlNode): boolean {
     node.tag === 'h1' ||
     node.tag === 'video' ||
     node.tag === 'source' ||
+    node.tag === 'audio' ||
     (node.tag === 'meta' && node.attrs.property?.toLowerCase() === 'og:image') ||
     id === 'img_cover_thumbnail' ||
     id === 'work_title_jp' ||
