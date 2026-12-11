@@ -10,6 +10,7 @@ import { Description } from '../src/components/Description';
 import { ErrorBanner } from '../src/components/ErrorBanner';
 import { GalleryStrip, GalleryViewer } from '../src/components/Gallery';
 import { OfflineNote } from '../src/components/OfflineNote';
+import { PlaylistSheet } from '../src/components/PlaylistSheet';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, type CatalogLink, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
@@ -35,6 +36,10 @@ export default function ItemScreen() {
   // thumb: the listing card's image, shown until the page itself is parsed (and if it has none).
   const { url, thumb: cardThumb } = useLocalSearchParams<{ url: string; thumb?: string }>();
   const saved = useStore(library, (s) => s.items.find((i) => i.url === url));
+  /** In at least one playlist (Recently played doesn't count). */
+  const inPlaylist = useStore(library, (s) => (saved ? s.playlists.some((p) => p.itemIds.includes(saved.id)) : false));
+  /** The library item the "Save to" sheet is open for. */
+  const [sheetFor, setSheetFor] = useState<string | null>(null);
   const [item, setItem] = useState<(CatalogItem & Offline) | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
@@ -94,8 +99,9 @@ export default function ItemScreen() {
     const lib = saveCatalogItem(url, item);
     router.push(`/player/${lib.id}`);
   };
+  // Opens the "Save to" sheet; saving the work's details costs no request.
   const add = () => {
-    if (item && url) saveCatalogItem(url, item);
+    if (item && url) setSheetFor(saveCatalogItem(url, item).id);
   };
   const check = () => {
     if (!error) return;
@@ -128,6 +134,7 @@ export default function ItemScreen() {
         </View>
       ) : null}
       <GalleryViewer images={gallery} title={title || '?'} start={viewer} onClose={() => setViewer(null)} />
+      <PlaylistSheet itemId={sheetFor} onClose={() => setSheetFor(null)} />
 
       {title ? (
         <Text style={s.title} selectable>
@@ -218,8 +225,8 @@ export default function ItemScreen() {
             <Text style={s.playText}>{t('item.play')}</Text>
           )}
         </Pressable>
-        <Pressable style={[s.secondary, (!item || saved) && s.disabled]} onPress={add} disabled={!item || !!saved}>
-          <Text style={s.secondaryText}>{saved ? t('item.inLibrary') : t('item.addToLibrary')}</Text>
+        <Pressable style={[s.secondary, !item && s.disabled]} onPress={add} disabled={!item}>
+          <Text style={s.secondaryText}>{inPlaylist ? t('item.inLibrary') : t('item.addToLibrary')}</Text>
         </Pressable>
       </View>
 

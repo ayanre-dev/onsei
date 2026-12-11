@@ -173,3 +173,6 @@ const s = StyleSheet.create({
   bar: { height: 10, borderRadius: 4, backgroundColor: c.surface, marginTop: 8 },
   empty: { color: c.faint, textAlign: 'center', marginTop: 48 },
 });
+
+/** The card look shared with the Library's playlist grid (same size as Browse). */
+export const cardStyles = { cell: s.cell, thumb: s.thumb, cellTitle: s.cellTitle };

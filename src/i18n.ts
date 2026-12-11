@@ -55,9 +55,10 @@ const S = {
 
   // Cloudflare check screen
   'check.title': ['Complete the check to continue', '続けるには確認を完了してください'],
+  'check.reload': ['Reload', '再読み込み'],
   'check.slow': [
-    'Still loading. If the check doesn’t appear, tap Cancel and try again.',
-    'まだ読み込み中です。確認画面が出ない場合は、キャンセルしてもう一度お試しください。',
+    'Still loading. If the check doesn’t appear, tap Reload.',
+    'まだ読み込み中です。確認画面が出ない場合は「再読み込み」をタップしてください。',
   ],
 
   // Crash screen
@@ -117,6 +118,28 @@ const S = {
   'lib.removeOk': ['Remove', '削除'],
   'lib.gone': ['Gone', '削除済み'],
   'lib.chapters': ['{n} chapters', '{n}チャプター'],
+
+  // Playlists (D61)
+  'pl.later': ['Listen later', 'あとで聴く'],
+  'pl.recent': ['Recently played', '再生履歴'],
+  'pl.count': ['{n} works', '{n}作品'],
+  'pl.new': ['＋ New playlist', '＋ 新しいプレイリスト'],
+  'pl.newTitle': ['New playlist', '新しいプレイリスト'],
+  'pl.nameHint': ['Name', '名前'],
+  'pl.create': ['Create', '作成'],
+  'pl.rename': ['Rename', '名前を変更'],
+  'pl.delete': ['Delete playlist', 'プレイリストを削除'],
+  'pl.deleteAsk': ['Delete “{name}”?', '「{name}」を削除しますか？'],
+  'pl.deleteBody': ['The works stay in your other playlists and keep their resume positions.', '作品はほかのプレイリストに残り、再生位置もそのままです。'],
+  'pl.deleteOk': ['Delete', '削除'],
+  'pl.removeAsk': ['Remove from this playlist?', 'このプレイリストから外しますか？'],
+  'pl.removeRecentAsk': ['Remove from Recently played?', '再生履歴から削除しますか？'],
+  'pl.removeOk': ['Remove', '外す'],
+  'pl.empty': ['No works here yet. Add them with “Save” on a work’s page.', 'まだ作品がありません。作品ページの「保存」から追加できます。'],
+  'pl.recentEmpty': ['Works you play show up here.', '再生した作品がここに表示されます。'],
+  'pl.saveTo': ['Save to', '保存先'],
+  'pl.sheetHint': ['Create playlists in the Library tab.', 'プレイリストは「ライブラリ」タブで作れます。'],
+  'pl.options': ['Playlist options', 'プレイリストの操作'],
   'prog.track': ['Track {i}/{n} · ', 'トラック {i}/{n}・'],
   'prog.in': ['{time} in', '{time} まで再生'],
   'prog.finished': ['Finished', '再生完了'],
@@ -143,8 +166,8 @@ const S = {
   'item.moreTags': ['+{n} more', '他 {n} 件'],
   'item.tagHint': ['Tap a tag to see its works · long-press to add it to search', 'タップでタグの作品一覧・長押しで検索に追加'],
   'item.play': ['▶  Play', '▶  再生'],
-  'item.inLibrary': ['In Library', 'ライブラリに追加済み'],
-  'item.addToLibrary': ['Add to Library', 'ライブラリに追加'],
+  'item.inLibrary': ['Saved', '保存済み'],
+  'item.addToLibrary': ['Save', '保存'],
   'item.description': ['Description', '作品説明'],
   'item.chapters': ['Chapters', 'チャプター'],
   'item.comments': ['Comments', 'コメント'],

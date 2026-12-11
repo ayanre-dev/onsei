@@ -2,7 +2,8 @@
 
 import TrackPlayer, { Event, State } from 'react-native-track-player';
 import { getItem, savePosition, updateItem } from '../store/library';
-import { onPlaybackError } from './loadItem';
+import { onPlaybackError, playItem } from './loadItem';
+import { remoteAction } from './remoteMath';
 import { guardedSeek, jump, nextChapter, previousChapter } from './seek';
 import { sleepTick } from './sleep';
 import { player } from './state';
@@ -24,12 +25,44 @@ function rememberDuration(duration: number): void {
   if (item && Math.abs((item.duration ?? 0) - duration) > 1) updateItem(itemId, { duration: Math.round(duration) });
 }
 
+async function onRemote(command: 'play' | 'pause'): Promise<void> {
+  const { itemId, loading } = player.get();
+  let state: string;
+  let playWhenReady: boolean;
+  try {
+    [{ state }, playWhenReady] = await Promise.all([TrackPlayer.getPlaybackState(), TrackPlayer.getPlayWhenReady()]);
+  } catch {
+    // Couldn't read the player: do what the button says.
+    if (command === 'play') await TrackPlayer.play().catch(() => {});
+    else await TrackPlayer.pause().catch(() => {});
+    return;
+  }
+  switch (remoteAction(command, { state, playWhenReady, hasItem: itemId != null, loading })) {
+    case 'play':
+      await TrackPlayer.play();
+      break;
+    case 'pause':
+      await TrackPlayer.pause();
+      saveNow();
+      break;
+    case 'restart':
+      guardedSeek(0);
+      await TrackPlayer.play();
+      break;
+    case 'reload':
+      // A person pressed play: one load at the saved position (probe through the breaker).
+      if (itemId) await playItem(itemId);
+      break;
+    case 'none':
+      break;
+  }
+}
+
 export default async function service(): Promise<void> {
-  TrackPlayer.addEventListener(Event.RemotePlay, () => TrackPlayer.play());
-  TrackPlayer.addEventListener(Event.RemotePause, () => {
-    void TrackPlayer.pause();
-    saveNow();
-  });
+  // Headphones send one toggle, which the library may report as Pause even when paused (D59):
+  // the player's real state decides what happens.
+  TrackPlayer.addEventListener(Event.RemotePlay, () => void onRemote('play'));
+  TrackPlayer.addEventListener(Event.RemotePause, () => void onRemote('pause'));
   TrackPlayer.addEventListener(Event.RemoteNext, nextChapter);
   TrackPlayer.addEventListener(Event.RemotePrevious, previousChapter);
   TrackPlayer.addEventListener(Event.RemoteSeek, (e) => guardedSeek(e.position));

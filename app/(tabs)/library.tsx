@@ -1,102 +1,115 @@
+// Library (D61): playlists as a 2-column grid, the same size as Browse's works. Each cover is the
+// most recently added work (through the censor); empty lists show their first letter.
+// "Listen later" is always first, then "Recently played" (once something was played), then the
+// person's own playlists. Playlists are created, renamed and deleted only here. No requests.
+
+import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { cardStyles } from '../../src/components/Listing';
+import { playlistName } from '../../src/components/PlaylistSheet';
 import { Thumb } from '../../src/components/Thumb';
-import { listenProgress } from '../../src/player/sleepMath';
-import { isCatalogPage } from '../../src/store/catalog';
-import { addItem, hostLabel, library, removeItem } from '../../src/store/library';
-import type { Item } from '../../src/types';
 import { useStore } from '../../src/store/createStore';
+import { addPlaylist, library, removePlaylist, renamePlaylistById } from '../../src/store/library';
+import { type Playlist, RECENT_ID, coverOf } from '../../src/store/playlists';
+import type { Item } from '../../src/types';
 import { c, pad, radius } from '../../src/theme';
 import { useT } from '../../src/i18n';
 
-/** Site items open their item screen (description, chapters, comments, Play); direct links have only the player. */
-function openItem(item: Item) {
-  if (isCatalogPage(item.url)) router.push({ pathname: '/item', params: { url: item.url } });
-  else router.push(`/player/${item.id}`);
+interface Tile {
+  id: string;
+  name: string;
+  count: number;
+  cover?: Item;
+  /** The person's own playlist (can be renamed / deleted). */
+  own?: Playlist;
 }
 
 export default function Library() {
   const items = useStore(library, (s) => s.items);
-  const positions = useStore(library, (s) => s.positions);
-  const [url, setUrl] = useState('');
+  const playlists = useStore(library, (s) => s.playlists);
+  const recent = useStore(library, (s) => s.recent);
   const t = useT();
 
-  const add = () => {
-    const u = url.trim();
-    if (!/^https?:\/\/\S+$/i.test(u)) {
-      Alert.alert(t('lib.notLink'), t('lib.notLinkBody'));
-      return;
+  const tiles: Tile[] = [];
+  for (const p of playlists) {
+    tiles.push({ id: p.id, name: playlistName(p, t), count: p.itemIds.length, cover: coverOf(p.itemIds, items), ...(p.system ? {} : { own: p }) });
+    if (p.system === 'later' && recent.length) {
+      tiles.push({ id: RECENT_ID, name: t('pl.recent'), count: recent.length, cover: coverOf(recent, items) });
     }
-    const item = addItem(u);
-    setUrl('');
-    openItem(item);
-  };
+  }
+
+  const create = () =>
+    Alert.prompt(
+      t('pl.newTitle'),
+      undefined,
+      [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('pl.create'), onPress: (name?: string) => addPlaylist(name ?? '') },
+      ],
+      'plain-text',
+      '',
+      'default',
+    );
+
+  const options = (p: Playlist) =>
+    Alert.alert(p.name, undefined, [
+      {
+        text: t('pl.rename'),
+        onPress: () =>
+          Alert.prompt(
+            t('pl.rename'),
+            undefined,
+            [
+              { text: t('cancel'), style: 'cancel' },
+              { text: t('done'), onPress: (name?: string) => renamePlaylistById(p.id, name ?? '') },
+            ],
+            'plain-text',
+            p.name,
+          ),
+      },
+      {
+        text: t('pl.delete'),
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert(t('pl.deleteAsk', { name: p.name }), t('pl.deleteBody'), [
+            { text: t('cancel'), style: 'cancel' },
+            { text: t('pl.deleteOk'), style: 'destructive', onPress: () => removePlaylist(p.id) },
+          ]),
+      },
+      { text: t('cancel'), style: 'cancel' },
+    ]);
 
   return (
     <View style={s.screen}>
-      <View style={s.inputRow}>
-        <TextInput
-          style={s.input}
-          value={url}
-          onChangeText={setUrl}
-          placeholder={t('lib.placeholder')}
-          placeholderTextColor={c.faint}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          returnKeyType="go"
-          onSubmitEditing={add}
-        />
-        <Pressable style={s.addBtn} onPress={add}>
-          <Text style={s.addText}>{t('lib.add')}</Text>
-        </Pressable>
-      </View>
-
-      <FlatList
-        data={items}
-        keyExtractor={(i) => i.id}
-        contentContainerStyle={{ paddingBottom: 40 }}
-        ListEmptyComponent={<Text style={s.empty}>{t('lib.empty')}</Text>}
-        renderItem={({ item }) => {
-          const progress = listenProgress(
-            positions[item.id],
-            item.duration,
-            item.chapters?.map((ch) => ch.start),
-          );
+      <FlashList
+        data={tiles}
+        numColumns={2}
+        keyExtractor={(tile) => tile.id}
+        contentContainerStyle={{ paddingHorizontal: pad - 6, paddingBottom: 40 }}
+        ListHeaderComponent={
+          <Pressable style={({ pressed }) => [s.newBtn, pressed && { backgroundColor: c.raised }]} onPress={create}>
+            <Text style={s.newText}>{t('pl.new')}</Text>
+          </Pressable>
+        }
+        renderItem={({ item: tile }) => {
+          const open = () => router.push({ pathname: '/playlist', params: { id: tile.id } });
+          const menu = tile.own ? () => options(tile.own!) : undefined;
           return (
-            <Pressable
-              style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}
-              onPress={() => openItem(item)}
-              onLongPress={() =>
-                Alert.alert(t('lib.remove'), item.title, [
-                  { text: t('cancel'), style: 'cancel' },
-                  { text: t('lib.removeOk'), style: 'destructive', onPress: () => removeItem(item.id) },
-                ])
-              }
-            >
-              {item.thumb ? (
-                <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => openItem(item)} />
-              ) : null}
-              <View style={{ flex: 1 }}>
-                <Text style={[s.title, item.gone && { color: c.faint }]} numberOfLines={2}>
-                  {item.title}
-                </Text>
-                <Text style={s.meta} numberOfLines={1}>
-                  {item.gone
-                    ? t('lib.gone')
-                    : [
-                        item.chapters && item.chapters.length > 1 ? t('lib.chapters', { n: item.chapters.length }) : null,
-                        progress.label,
-                        hostLabel(item.url),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                </Text>
-                {progress.fraction > 0 ? (
-                  <View style={s.track}>
-                    <View style={[s.fill, { width: `${progress.fraction * 100}%` }]} />
-                  </View>
+            <Pressable style={cardStyles.cell} onPress={open} onLongPress={menu}>
+              {/* Long-press on the cover peeks at it (censor); long-press on the name opens the menu. */}
+              <Thumb uri={tile.cover?.thumb} title={tile.name} style={cardStyles.thumb} onPress={open} />
+              <View style={s.labelRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={cardStyles.cellTitle} numberOfLines={2}>
+                    {tile.name}
+                  </Text>
+                  <Text style={s.count}>{t('pl.count', { n: tile.count })}</Text>
+                </View>
+                {menu ? (
+                  <Pressable onPress={menu} hitSlop={10} accessibilityLabel={t('pl.options')}>
+                    <Text style={s.more}>⋯</Text>
+                  </Pressable>
                 ) : null}
               </View>
             </Pressable>
@@ -109,38 +122,19 @@ export default function Library() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
-  inputRow: { flexDirection: 'row', gap: 8, padding: pad },
-  input: {
-    flex: 1,
+  newBtn: {
+    margin: 6,
+    marginTop: 12,
+    marginBottom: 8,
+    paddingVertical: 12,
+    borderRadius: radius,
     backgroundColor: c.surface,
     borderColor: c.border,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius,
-    color: c.text,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  addBtn: {
-    backgroundColor: c.raised,
-    borderRadius: radius,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-  },
-  addText: { color: c.text, fontWeight: '600' },
-  empty: { color: c.faint, textAlign: 'center', marginTop: 48 },
-  row: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: pad,
-    paddingVertical: 14,
-    borderBottomColor: c.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  thumb: { width: 72, height: 54, borderRadius: 6 },
-  title: { color: c.text, fontSize: 16 },
-  meta: { color: c.muted, fontSize: 12, marginTop: 4 },
-  track: { height: 3, borderRadius: 2, backgroundColor: c.border, marginTop: 8, overflow: 'hidden' },
-  fill: { height: 3, backgroundColor: c.accent },
+  newText: { color: c.text, fontSize: 15, fontWeight: '600' },
+  labelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  count: { color: c.muted, fontSize: 12, marginTop: 2 },
+  more: { color: c.muted, fontSize: 20, lineHeight: 22, marginTop: 4, paddingHorizontal: 2 },
 });

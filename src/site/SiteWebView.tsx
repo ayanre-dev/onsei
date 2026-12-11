@@ -15,7 +15,7 @@ import type {
 } from 'react-native-webview/lib/WebViewTypes';
 import { c, pad } from '../theme';
 import { PAGE_SCRIPT, allowNavigation, createCoverState, isChallengeTitle } from './bridge';
-import { bridge, cancelCheck, catalogAdapter, useCheck } from './index';
+import { bridge, cancelCheck, catalogAdapter, reloadCheck, useCheck } from './index';
 import { useT } from '../i18n';
 
 // The package's class typings collapse to `never` under React 19 types; this is the same component.
@@ -83,6 +83,10 @@ export function SiteWebView() {
       {check.visible && (
         <View style={[s.bar, { paddingTop: insets.top + 8 }]}>
           <Text style={s.barText}>{t('check.title')}</Text>
+          {/* Loads the check again (one request, through the limits), only when tapped (D58). */}
+          <Pressable onPress={() => void reloadCheck()} disabled={check.reloading} hitSlop={10}>
+            <Text style={[s.cancel, check.reloading && s.dim]}>{t('check.reload')}</Text>
+          </Pressable>
           <Pressable onPress={cancelCheck} hitSlop={10}>
             <Text style={s.cancel}>{t('cancel')}</Text>
           </Pressable>
@@ -189,4 +193,5 @@ const s = StyleSheet.create({
   cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', gap: 10 },
   coverText: { color: c.muted, fontSize: 13 },
   cancel: { color: c.accent, fontWeight: '600', marginLeft: 12 },
+  dim: { color: c.faint },
 });

@@ -6,7 +6,7 @@ import { net } from '../src/net';
 import { setupPlayer } from '../src/player/setup';
 import { siteNet } from '../src/site';
 import { SiteWebView } from '../src/site/SiteWebView';
-import { library } from '../src/store/library';
+import { ensurePlaylists, library } from '../src/store/library';
 import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
 import { forgetAdMediaLinks, purgeOldSavedPages } from '../src/store/catalog';
@@ -41,11 +41,17 @@ export default function RootLayout() {
 
   useEffect(() => {
     // Persisted rate-limit state (both clients) must be loaded before any request can be made.
-    Promise.all([settings.load(), library.load(), tags.load(), net.ready, siteNet.ready, setupPlayer()])
+    // Library fix-ups run only once the library itself has loaded (never on a half-loaded state,
+    // which would be written back over the saved library).
+    const libraryReady = library
+      .load()
+      // The old single Library list becomes "Listen later" (first run of this build only).
+      .then(() => ensurePlaylists())
+      .then(() => forgetAdMediaLinks());
+    Promise.all([settings.load(), libraryReady, tags.load(), net.ready, siteNet.ready, setupPlayer()])
       .catch((e) => console.warn('startup', e))
       // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).
       .then(() => purgeOldSavedPages())
-      .then(() => forgetAdMediaLinks())
       .finally(() => setReady(true));
   }, []);
 
@@ -72,6 +78,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
         <Stack.Screen name="item" options={{ title: '' }} />
         <Stack.Screen name="list" options={{ title: '' }} />
+        <Stack.Screen name="playlist" options={{ title: '' }} />
         <Stack.Screen name="player/[id]" options={{ title: '' }} />
       </Stack>
       {/* One in-app browser for the whole app: hidden unless a Cloudflare check is showing. */}

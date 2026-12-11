@@ -84,6 +84,15 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [x] Cloudflare check appears and can be completed (frames are limited to the site + `challenges.cloudflare.com`, D54). If it hangs on "Loading…" for 20 s, the frame rule is the suspect.
 - [ ] No ad or site page ever shows: tap items, open and cancel the check; nothing opens Safari or the App Store on its own (D54).
 
+### Added 2026-12-11 (D57–D61)
+- [ ] The work that said "Got a webpage instead of an audio" (鳥籠のサンドリヨン2) plays now (D57).
+- [ ] Cloudflare check: Cancel, then tap Complete check again → a fresh check loads (not the old stuck one). **Reload** on the check screen loads it again. Still never the site or an ad (D58).
+- [ ] Headphones: play, pause with the headphone button, wait a bit, press again → it resumes. Also after it has paused for a few minutes, and with the app closed in the background (D59).
+- [ ] Lock screen shows the voice actors (or the circle) under the title instead of "Onsei" (D60).
+- [ ] Library tab: playlists as a grid; あとで聴く first, holding everything that was in the old Library with its progress. ＋ New playlist, rename/delete via ⋯. Covers follow the censor setting; an empty list shows its letter (D61).
+- [ ] Item → Save → sheet with every playlist; tapping fills/empties the box immediately; several at once. The button then says 保存済み.
+- [ ] Play something → it appears at the top of 再生履歴. Long-press a work in a list → remove it from that list only.
+
 ### M6: hardening
 - [ ] Wi-Fi ↔ cellular switch mid-listen → exactly one re-probe, resumes at the saved position.
 - [ ] Airplane mode → pauses with Retry, zero requests while offline; on reconnect, a 1–3 s delay before anything.

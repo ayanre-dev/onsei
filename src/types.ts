@@ -10,6 +10,8 @@ export interface Item {
   url: string;
   title: string;
   mediaUrl?: string;
+  /** Voice actors (else the circle), shown under the title on the lock screen (D60). */
+  artist?: string;
   /** Thumbnail from the site's page (shown through the censor setting). */
   thumb?: string;
   expiresAt?: number;

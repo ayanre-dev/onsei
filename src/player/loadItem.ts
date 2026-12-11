@@ -13,7 +13,7 @@ import { LoadSession } from '../net/client';
 import { buildHeaders } from '../net/headers';
 import { net } from '../net';
 import { probe } from '../net/probe';
-import { getItem, library, updateItem } from '../store/library';
+import { getItem, library, markPlayed, updateItem } from '../store/library';
 import { settings } from '../store/settings';
 import type { Chapter } from '../types';
 import { player } from './state';
@@ -110,7 +110,8 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
       url: resolved.mediaUrl,
       headers,
       title: resolved.title || item.title,
-      artist: 'Onsei',
+      // Under the title on the lock screen: voice actors / circle when known (D60).
+      artist: getItem(id)?.artist || 'Onsei',
       ...(result.kind === 'hls' ? { type: TrackType.HLS } : {}),
       // Lock-screen artwork only when thumbnails are fully uncensored (D31).
       ...(settings.get().thumbCensor === 0 && item.thumb ? { artwork: item.thumb } : {}),
@@ -121,6 +122,7 @@ export async function playItem(id: string, opts: { auto?: boolean } = {}): Promi
     const resumeAt = length && saved >= length - 30 ? 0 : saved;
     if (resumeAt > 5) await TrackPlayer.seekTo(resumeAt);
     await TrackPlayer.play();
+    if (!opts.auto) markPlayed(id);
     player.set({ loading: false, waitingUntil: null, chapters: chapters ?? [{ title: 'Full track', start: 0 }] });
   } catch (e) {
     if (current !== session) return; // superseded by a newer load

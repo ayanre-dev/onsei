@@ -146,6 +146,13 @@ export async function loadComments(url: string, opts: LoadOpts = {}): Promise<Ca
   return { ...parsed(url, p, () => a.catalog.parseComments(p.html, p.url)), ...offlineOf(p) };
 }
 
+/** Lock-screen artist line (D60): the voice actors, else the circle. */
+export function artistOf(it: Pick<CatalogItem, 'cv' | 'cvLinks' | 'circle'>): string | undefined {
+  const cvs = it.cvLinks?.map((l) => l.label.trim()).filter(Boolean) ?? [];
+  const text = cvs.length ? cvs.join('、') : it.cv?.trim() || it.circle?.trim();
+  return text || undefined;
+}
+
 /** Save (or refresh) a catalog item in the library with what its page gave us. No request. */
 export function saveCatalogItem(pageUrl: string, it: CatalogItem): Item {
   const item = addItem(pageUrl, it.title);
@@ -153,6 +160,7 @@ export function saveCatalogItem(pageUrl: string, it: CatalogItem): Item {
     title: it.title,
     mediaUrl: it.mediaUrl,
     gone: false,
+    ...(artistOf(it) ? { artist: artistOf(it) } : {}),
     ...(it.thumb ? { thumb: it.thumb } : {}),
     ...(it.chapters ? { chapters: it.chapters } : {}),
   };
