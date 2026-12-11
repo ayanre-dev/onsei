@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import TrackPlayer, { State, usePlaybackState } from 'react-native-track-player';
 import { usePlayer } from '../player/state';
+import { resumePlayback } from '../player/streamGuard';
 import { useStore } from '../store/createStore';
 import { library } from '../store/library';
 import { c, pad } from '../theme';
@@ -36,7 +37,7 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
   const toggle = () => {
     if (hasError) return open();
     if (playing) void TrackPlayer.pause();
-    else void TrackPlayer.play();
+    else void resumePlayback();
   };
   const progress = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
   const bufProgress = duration > 0 ? Math.min(1, Math.max(0, buffered / duration)) : 0;

@@ -8,6 +8,7 @@ import { Scrubber } from '../../src/components/Scrubber';
 import { SleepButton } from '../../src/components/SleepButton';
 import { Thumb } from '../../src/components/Thumb';
 import { cancelLoad, playItem } from '../../src/player/loadItem';
+import { resumePlayback } from '../../src/player/streamGuard';
 import { jump, nextChapter, previousChapter } from '../../src/player/seek';
 import { usePlayer } from '../../src/player/state';
 import { getItem, hostLabel, library } from '../../src/store/library';
@@ -35,7 +36,7 @@ export default function PlayerScreen() {
   const toggle = () => {
     if (!isCurrent || p.error) return void playItem(item.id);
     if (playing) void TrackPlayer.pause();
-    else void TrackPlayer.play();
+    else void resumePlayback();
   };
 
   return (

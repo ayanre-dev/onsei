@@ -2,9 +2,12 @@ import TrackPlayer from 'react-native-track-player';
 import type { Chapter } from '../types';
 import { createSeekGuard } from './seekGuard';
 import { player } from './state';
+import { streamBlocked } from './streamGuard';
 
 /** The ONLY way to seek: scrubber, chapter taps, jumps and lock screen all come through here. */
 export const guardedSeek = createSeekGuard((sec) => {
+  // A seek makes AVPlayer fetch from the media host: never while its breaker is open (D62).
+  if (streamBlocked()) return;
   const { duration } = player.get();
   const max = duration > 1 ? duration - 1 : Infinity;
   void TrackPlayer.seekTo(Math.max(0, Math.min(sec, max)));

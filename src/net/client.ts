@@ -23,6 +23,7 @@ import {
   BUDGET_WARN_FRACTION,
   MAX_ATTEMPTS_PER_ITEM_LOAD,
   MAX_REQUESTS_PER_ITEM_LOAD,
+  MAX_RESPONSE_BYTES,
   Policy,
   REQUEST_TIMEOUT_MS,
   RETRY_NETWORK_MS,
@@ -203,6 +204,7 @@ export function createNetClient(deps: NetDeps) {
       const started = Date.now();
       let res: Response;
       let rangeIgnored = false;
+      let tooLarge = false;
       let body: { text?: string; bytes?: Uint8Array } = {};
       const reqController = linkedController(signal);
       try {
@@ -224,6 +226,10 @@ export function createNetClient(deps: NetDeps) {
             if (rangeStr && r.status === 200) {
               // Server ignored Range: never download a whole MP3. Drop the body now.
               rangeIgnored = true;
+              reqController.abort();
+            } else if ((r.status === 200 || r.status === 206) && Number(r.headers.get('content-length')) > MAX_RESPONSE_BYTES) {
+              // Announces a body far bigger than anything this app reads: don't download it.
+              tooLarge = true;
               reqController.abort();
             } else if (r.status === 200 || r.status === 206) {
               body = opts.bytes
@@ -255,6 +261,8 @@ export function createNetClient(deps: NetDeps) {
       const status = res.status;
       log.add({ at: started, host, method: 'GET', path, range: rangeStr, status, ms: Date.now() - started, attempt, session: session?.id });
       const header = (n: string) => res.headers.get(n);
+      // No retry, no breaker: the server is fine, the link just isn't something to download.
+      if (tooLarge) throw httpError(host, 413);
 
       // Cloudflare challenge (rule 9): a stop, never a retry, and not a sign of overload,
       // so no backoff counters move. The user may complete it in the in-app browser.

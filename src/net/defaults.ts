@@ -34,3 +34,10 @@ export const PAGE_CACHE_MAX_ENTRIES = 400;
 export const PAGE_CACHE_MAX_CHARS = 8_000_000;
 export const SEEK_MIN_INTERVAL_MS = 1000;
 export const LOG_SIZE = 200;
+
+/**
+ * A response that announces a body bigger than this is refused before it is read (D62): a
+ * playlist is a few KB and a site page well under 1 MB; a wrong or hostile link must not make the
+ * app download a whole file into memory.
+ */
+export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;

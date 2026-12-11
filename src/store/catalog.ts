@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry } from '../adapters/types';
 import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
-import { catalogAdapter, openCheck, siteNet } from '../site';
+import { bridge, catalogAdapter, openCheck, siteNet } from '../site';
 import { rememberTags } from './tags';
 import type { Item } from '../types';
 import { addItem, library, updateItem } from './library';
@@ -31,6 +31,8 @@ function need() {
 
 async function page(url: string, opts: LoadOpts): Promise<{ html: string; url: string; savedAt: number } & Offline> {
   const a = need();
+  // Only the site's own pages, whatever a screen or a link handed us: nothing is queued otherwise.
+  if (!bridge.isSiteUrl(url)) throw new AppError('catalog', 'Only the site’s own pages can be opened here.');
   const res = await siteNet.get(url, {
     headers: a.headers?.() ?? {},
     cache: true,

@@ -4,6 +4,7 @@ import TrackPlayer, { Event, State } from 'react-native-track-player';
 import { getItem, savePosition, updateItem } from '../store/library';
 import { onPlaybackError, playItem } from './loadItem';
 import { remoteAction } from './remoteMath';
+import { resumePlayback } from './streamGuard';
 import { guardedSeek, jump, nextChapter, previousChapter } from './seek';
 import { sleepTick } from './sleep';
 import { player } from './state';
@@ -33,13 +34,13 @@ async function onRemote(command: 'play' | 'pause'): Promise<void> {
     [{ state }, playWhenReady] = await Promise.all([TrackPlayer.getPlaybackState(), TrackPlayer.getPlayWhenReady()]);
   } catch {
     // Couldn't read the player: do what the button says.
-    if (command === 'play') await TrackPlayer.play().catch(() => {});
+    if (command === 'play') await resumePlayback().catch(() => {});
     else await TrackPlayer.pause().catch(() => {});
     return;
   }
   switch (remoteAction(command, { state, playWhenReady, hasItem: itemId != null, loading })) {
     case 'play':
-      await TrackPlayer.play();
+      await resumePlayback();
       break;
     case 'pause':
       await TrackPlayer.pause();
@@ -47,7 +48,7 @@ async function onRemote(command: 'play' | 'pause'): Promise<void> {
       break;
     case 'restart':
       guardedSeek(0);
-      await TrackPlayer.play();
+      await resumePlayback();
       break;
     case 'reload':
       // A person pressed play: one load at the saved position (probe through the breaker).
@@ -78,7 +79,7 @@ export default async function service(): Promise<void> {
       saveNow();
     } else if (!e.permanent && wasPlayingBeforeDuck) {
       wasPlayingBeforeDuck = false;
-      await TrackPlayer.play();
+      await resumePlayback();
     } else {
       wasPlayingBeforeDuck = false;
     }

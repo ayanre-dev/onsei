@@ -20,6 +20,14 @@ const queueCalls = ['add', 'load', 'setQueue', 'reset', 'seekTo', 'skip', 'retry
   message: `TrackPlayer.${m} is only allowed in src/player/loadItem.ts / seek.ts (one stream, guarded seeks).`,
 }));
 
+// Resuming makes AVPlayer fetch from the media host: only through the breaker check (D62).
+const playCall = [
+  {
+    selector: "CallExpression[callee.object.name='TrackPlayer'][callee.property.name='play']",
+    message: 'TrackPlayer.play is only allowed in src/player/loadItem.ts / streamGuard.ts (use resumePlayback(): breaker check, rule 2).',
+  },
+];
+
 module.exports = defineConfig([
   expoConfig,
   { ignores: ['node_modules/**', 'ios/**', 'android/**', '.expo/**', 'scripts/**', 'jest.setup.js'] },
@@ -27,7 +35,7 @@ module.exports = defineConfig([
     rules: {
       'no-restricted-globals': noNetworkGlobals,
       'no-restricted-imports': ['error', { paths: httpLibs }],
-      'no-restricted-syntax': ['error', ...queueCalls],
+      'no-restricted-syntax': ['error', ...queueCalls, ...playCall],
     },
   },
   {
@@ -35,8 +43,16 @@ module.exports = defineConfig([
     rules: { 'no-restricted-globals': 'off' },
   },
   {
-    files: ['src/player/loadItem.ts', 'src/player/seek.ts'],
+    files: ['src/player/loadItem.ts'],
     rules: { 'no-restricted-syntax': 'off' },
+  },
+  {
+    files: ['src/player/seek.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...playCall] },
+  },
+  {
+    files: ['src/player/streamGuard.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...queueCalls] },
   },
   {
     // Screens never call adapters directly.

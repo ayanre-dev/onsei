@@ -1,7 +1,7 @@
 import { createNetClient, LoadSession, NetDeps } from '../client';
 import { memoryKV, KV, prefixedKV } from '../persist';
 import { mergePolicy, effectiveBudget } from '../policy';
-import { DEFAULT_POLICY, PAGE_CACHE_MAX_CHARS } from '../defaults';
+import { DEFAULT_POLICY, MAX_RESPONSE_BYTES, PAGE_CACHE_MAX_CHARS } from '../defaults';
 import { probe, probeFile } from '../probe';
 
 type Reply = { status: number; headers?: Record<string, string>; body?: string };
@@ -432,5 +432,22 @@ describe('two clients on one storage', () => {
     expect(b2.net.budget.used('a.example')).toBe(2);
     expect(a2.net.backoff.openUntil('a.example')).toBeFalsy();
     expect(b2.net.backoff.openUntil('a.example')).toBeTruthy();
+  });
+});
+
+describe('response size cap (D62)', () => {
+  it('refuses a body that announces more than the cap, without reading it, retrying or opening the breaker', async () => {
+    const { net, fn } = client([{ status: 200, headers: { 'content-length': String(MAX_RESPONSE_BYTES + 1), 'content-type': 'video/mp4' }, body: 'x' }]);
+    const r = await settle(net.get('https://v.example/x.m3u8'));
+    expect(r.error?.kind).toBe('http');
+    expect(r.error?.info.status).toBe(413);
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(net.backoff.openUntil('v.example')).toBe(0);
+  });
+
+  it('reads normal and unannounced sizes as before', async () => {
+    const { net } = client([{ status: 200, headers: { 'content-length': '12' }, body: '#EXTM3U\nabc' }, { status: 200, body: 'no length' }]);
+    expect((await settle(net.get('https://v.example/a.m3u8'))).value?.text).toBe('#EXTM3U\nabc');
+    expect((await settle(net.get('https://v.example/b'))).value?.text).toBe('no length');
   });
 });

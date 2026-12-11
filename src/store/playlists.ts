@@ -28,7 +28,15 @@ const later = (itemIds: string[] = [], createdAt = 0): Playlist => ({ id: LATER_
  * "Listen later" (same order, newest first). After that, only makes sure "Listen later" exists, first.
  */
 export function migratePlaylists(items: Item[], playlists: Playlist[] | undefined, migrated: boolean): Playlist[] {
-  const list = Array.isArray(playlists) ? playlists : [];
+  // Damaged entries in storage are dropped or repaired, so the Library can't crash on them.
+  const list = (Array.isArray(playlists) ? playlists : [])
+    .filter((p): p is Playlist => p != null && typeof p === 'object' && typeof p.id === 'string' && p.id !== '')
+    .map((p) => ({
+      ...p,
+      name: typeof p.name === 'string' ? p.name : '',
+      itemIds: Array.isArray(p.itemIds) ? [...new Set(p.itemIds.filter((i): i is string => typeof i === 'string'))] : [],
+      createdAt: typeof p.createdAt === 'number' ? p.createdAt : 0,
+    }));
   if (!migrated) {
     const known = new Set(items.map((i) => i.id));
     const own = list.filter((p) => p.id !== LATER_ID);

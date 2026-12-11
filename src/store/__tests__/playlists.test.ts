@@ -31,6 +31,10 @@ describe('playlists', () => {
     // Listen later missing (e.g. damaged storage): put back, empty.
     expect(migratePlaylists([], [own], true)[0]).toMatchObject({ id: LATER_ID, itemIds: [] });
     // Garbage in storage.
+    expect(migratePlaylists([], [null, { id: 'p', name: 3, itemIds: 'x' }, { id: 'q', name: 'Q', itemIds: ['a', 'a', 7] }] as never, true).slice(1)).toEqual([
+      { id: 'p', name: '', itemIds: [], createdAt: 0 },
+      { id: 'q', name: 'Q', itemIds: ['a'], createdAt: 0 },
+    ]);
     expect(migratePlaylists([], 'x' as never, true)).toHaveLength(1);
   });
 
