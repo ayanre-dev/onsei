@@ -16,7 +16,8 @@ import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, type CatalogLink, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
 import { useStore } from '../src/store/createStore';
 import { library } from '../src/store/library';
-import { pickTagLink, tags as tagStore } from '../src/store/tags';
+import { type FavKind, favourites, isFavourite, toggleFavourite } from '../src/store/favourites';
+import { MAX_PICKED, pickTagLink, tags as tagStore } from '../src/store/tags';
 import { c, pad, radius } from '../src/theme';
 import { useT } from '../src/i18n';
 import { settings } from '../src/store/settings';
@@ -151,9 +152,12 @@ export default function ItemScreen() {
               <Text style={s.metaLabel}>{t('item.circle')}</Text>
               <View style={s.metaValues}>
                 {item.circleUrl ? (
-                  <Pressable onPress={() => openList({ label: item.circle!, url: item.circleUrl! }, t('item.circle'))} hitSlop={6}>
-                    <Text style={[s.metaValue, s.link]}>{item.circle}</Text>
-                  </Pressable>
+                  <View style={s.linkStar}>
+                    <Pressable onPress={() => openList({ label: item.circle!, url: item.circleUrl! }, t('item.circle'))} hitSlop={6}>
+                      <Text style={[s.metaValue, s.link]}>{item.circle}</Text>
+                    </Pressable>
+                    <FavStar kind="circle" link={{ label: item.circle, url: item.circleUrl }} />
+                  </View>
                 ) : (
                   <Text style={s.metaValue}>{item.circle}</Text>
                 )}
@@ -166,9 +170,12 @@ export default function ItemScreen() {
               <View style={s.metaValues}>
                 {item.cvLinks?.length ? (
                   item.cvLinks.map((l) => (
-                    <Pressable key={l.url} onPress={() => openList(l, t('item.cv'))} hitSlop={6}>
-                      <Text style={[s.metaValue, s.link]}>{l.label}</Text>
-                    </Pressable>
+                    <View key={l.url} style={s.linkStar}>
+                      <Pressable onPress={() => openList(l, t('item.cv'))} hitSlop={6}>
+                        <Text style={[s.metaValue, s.link]}>{l.label}</Text>
+                      </Pressable>
+                      <FavStar kind="cv" link={l} />
+                    </View>
                   ))
                 ) : (
                   <Text style={s.metaValue}>{item.cv}</Text>
@@ -187,13 +194,16 @@ export default function ItemScreen() {
               style={[s.tag, pickedSlugs.has(tag.url) && s.tagPicked]}
               onPress={() => openList(tag, '')}
               onLongPress={() => {
-                if (pickTagLink(tag)) setAddedNote(t('item.tagAdded', { tag: tag.label }));
+                const r = pickTagLink(tag);
+                if (r === 'added' || r === 'already') setAddedNote(t('item.tagAdded', { tag: tag.label }));
+                else if (r === 'full') setAddedNote(t('browse.tagLimit', { n: MAX_PICKED }));
               }}
               delayLongPress={350}
             >
               <Text style={s.tagText} numberOfLines={1}>
                 {tag.label}
               </Text>
+              <FavStar kind="tag" link={tag} />
             </Pressable>
           ))}
           {tags.length > TAGS_SHOWN ? (
@@ -262,6 +272,21 @@ export default function ItemScreen() {
   );
 }
 
+/** ☆ / ★ after a voice actor, circle or tag (D63). Stored on the phone; no request. */
+function FavStar({ kind, link }: { kind: FavKind; link: CatalogLink }) {
+  const t = useT();
+  const on = useStore(favourites, (st) => isFavourite(st.list, kind, link.url));
+  return (
+    <Pressable
+      onPress={() => toggleFavourite(kind, link.label, link.url)}
+      hitSlop={8}
+      accessibilityLabel={on ? t('item.favRemove') : t('item.favAdd')}
+    >
+      <Text style={[s.star, on && s.starOn]}>{on ? '★' : '☆'}</Text>
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
   thumb: { width: '100%', borderRadius: radius },
@@ -283,6 +308,9 @@ const s = StyleSheet.create({
   link: { color: c.text, textDecorationLine: 'underline', textDecorationColor: c.faint },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
   tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
@@ -292,9 +320,12 @@ const s = StyleSheet.create({
     maxWidth: '100%',
   },
   tagMore: { backgroundColor: c.surface },
+  linkStar: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  star: { color: c.faint, fontSize: 13, lineHeight: 20 },
+  starOn: { color: c.text },
   tagPicked: { borderColor: c.accent },
   tagHint: { color: c.faint, fontSize: 12, marginTop: 8 },
-  tagText: { color: c.accent, fontSize: 12 },
+  tagText: { color: c.accent, fontSize: 12, flexShrink: 1 },
   title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 16, lineHeight: 26 },
   bar: { height: 14, borderRadius: 4, backgroundColor: c.surface },
   actions: { flexDirection: 'row', gap: 10, marginTop: 20 },

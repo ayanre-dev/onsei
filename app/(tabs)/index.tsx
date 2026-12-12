@@ -2,12 +2,27 @@
 // One page request per user action. The next page loads only after the person scrolls to the
 // end and the previous load has finished; nothing is prefetched.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { onBrowseTabPress } from '../../src/components/browseTab';
 import { ListingView, useListing } from '../../src/components/Listing';
-import { type CatalogMenuEntry, hasCatalog, homeUrl, searchUrl, siteName } from '../../src/store/catalog';
+import { type CatalogMenuEntry, hasCatalog, homeUrl, searchUrl } from '../../src/store/catalog';
 import { useStore } from '../../src/store/createStore';
-import { canStackTags, clearPicked, pickTag, stackedUrl, suggestTags, tags, unpickTag } from '../../src/store/tags';
+import { type Favourite, favourites } from '../../src/store/favourites';
+import { chipOrder } from '../../src/store/favouritesMath';
+import {
+  MAX_PICKED,
+  type PickResult,
+  canStackTags,
+  clearPicked,
+  isPicked,
+  pickTag,
+  pickTagLink,
+  stackedUrl,
+  suggestTags,
+  tags,
+  unpickTag,
+} from '../../src/store/tags';
 import { c, pad, radius } from '../../src/theme';
 import { useT } from '../../src/i18n';
 
@@ -21,6 +36,36 @@ export default function Browse() {
   // Re-read when the known list changes (tags learned from an item just opened).
   const known = useStore(tags, (s) => s.known);
   const suggestions = focused && canStackTags() && known ? suggestTags(query) : [];
+  const favList = useStore(favourites, (s) => s.list);
+  const favChips = useMemo(() => chipOrder(favList), [favList]);
+  /** Shown under the search bar for a few seconds (e.g. the tag limit). */
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNote = (text: string) => {
+    setNote(text);
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setNote(null), 3000);
+  };
+  useEffect(() => () => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+  }, []);
+  const tellPick = (r: PickResult) => {
+    if (r === 'full') showNote(t('browse.tagLimit', { n: MAX_PICKED }));
+  };
+
+  // Tapping 探す while already on Browse goes home: newest works, search cleared, at the top.
+  // Already there: only scrolls up. The home page usually comes from a saved copy (no request).
+  const goHome = () => {
+    const home = hasCatalog() ? homeUrl() : null;
+    if (!home) return;
+    const atHome = current === home && !query && picked.length === 0;
+    setQuery('');
+    clearPicked();
+    state.scrollToTop();
+    if (!atHome) void load(home, 'replace');
+  };
+  // Re-subscribed each render so it always sees the current list (cheap: one Set add/delete).
+  useEffect(() => onBrowseTabPress(goHome));
 
   // Opening Browse loads the home listing once (served from cache when fresh).
   useEffect(() => {
@@ -42,13 +87,24 @@ export default function Browse() {
     const url = stackedUrl(q) ?? (q ? searchUrl(q) : undefined);
     if (url) void load(url, 'replace');
   };
-  const addTag = (t: { slug: string; label: string }) => {
-    pickTag(t);
+  const addTag = (tag: { slug: string; label: string }) => {
+    tellPick(pickTag(tag));
     setQuery('');
+  };
+  /** Favourite voice actor / tag: in or out of the search bar. Nothing loads until Search. */
+  const toggleFavChip = (f: Favourite) => {
+    if (isPicked(picked, f.url)) {
+      const slug = picked.find((p) => isPicked([p], f.url))?.slug;
+      if (slug) unpickTag(slug);
+    } else tellPick(pickTagLink({ label: f.label, url: f.url }));
   };
 
   const home = homeUrl();
-  const chips: CatalogMenuEntry[] = [{ label: t('browse.home'), url: home }, ...menu.filter((m) => m.url !== home)];
+  // The site's sections only: its "Sort posts by" entries are the sort row now (D65).
+  const chips: CatalogMenuEntry[] = [
+    { label: t('browse.home'), url: home },
+    ...menu.filter((m) => m.url !== home && !/[?&]orderby=/.test(m.url)),
+  ];
 
   return (
     <View style={s.screen}>
@@ -57,7 +113,7 @@ export default function Browse() {
           style={s.input}
           value={query}
           onChangeText={setQuery}
-          placeholder={t('browse.search', { site: siteName() })}
+          placeholder={t('browse.search')}
           placeholderTextColor={c.faint}
           autoCapitalize="none"
           autoCorrect={false}
@@ -86,6 +142,7 @@ export default function Browse() {
             ) : null}
           </View>
         ) : null}
+        {note ? <Text style={s.note}>{note}</Text> : null}
         {suggestions.length ? (
           <View style={s.suggest}>
             {suggestions.map((tag) => (
@@ -114,6 +171,22 @@ export default function Browse() {
               >
                 <Text style={[s.chipText, on && s.chipTextOn]} numberOfLines={1}>
                   {m.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {favChips.length ? <View style={s.divider} /> : null}
+          {favChips.map((f) => {
+            // Circles are categories on this site and can't be combined with tags: they open directly.
+            const on = f.kind === 'circle' ? f.url === current : isPicked(picked, f.url);
+            return (
+              <Pressable
+                key={`${f.kind}:${f.key}`}
+                style={[s.chip, on && s.chipOn]}
+                onPress={() => (f.kind === 'circle' ? !on && void load(f.url, 'replace') : toggleFavChip(f))}
+              >
+                <Text style={[s.chipText, on && s.chipTextOn]} numberOfLines={1}>
+                  {f.kind === 'tag' ? `# ${f.label}` : f.label}
                 </Text>
               </Pressable>
             );
@@ -177,7 +250,9 @@ const s = StyleSheet.create({
   suggestText: { color: c.text, fontSize: 14, flex: 1 },
   suggestAdd: { color: c.muted, fontSize: 12 },
   tip: { color: c.faint, fontSize: 12, marginTop: 6, lineHeight: 16 },
-  chips: { paddingHorizontal: pad, paddingVertical: 8, gap: 8 },
+  chips: { paddingHorizontal: pad, paddingVertical: 8, gap: 8, alignItems: 'center' },
+  divider: { width: StyleSheet.hairlineWidth, height: 20, backgroundColor: c.border, marginHorizontal: 2 },
+  note: { color: c.muted, fontSize: 12, marginTop: 6 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,

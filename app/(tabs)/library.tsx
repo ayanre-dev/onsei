@@ -9,6 +9,8 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { cardStyles } from '../../src/components/Listing';
 import { playlistName } from '../../src/components/PlaylistSheet';
 import { Thumb } from '../../src/components/Thumb';
+import { TASTE_ID, useTastePicks } from '../../src/components/useTastePicks';
+import { TASTE_MIN } from '../../src/store/tasteMath';
 import { useStore } from '../../src/store/createStore';
 import { addPlaylist, library, removePlaylist, renamePlaylistById } from '../../src/store/library';
 import { type Playlist, RECENT_ID, coverOf } from '../../src/store/playlists';
@@ -20,7 +22,7 @@ interface Tile {
   id: string;
   name: string;
   count: number;
-  cover?: Item;
+  cover?: Pick<Item, 'thumb'>;
   /** The person's own playlist (can be renamed / deleted). */
   own?: Playlist;
 }
@@ -29,13 +31,19 @@ export default function Library() {
   const items = useStore(library, (s) => s.items);
   const playlists = useStore(library, (s) => s.playlists);
   const recent = useStore(library, (s) => s.recent);
+  const picks = useTastePicks();
   const t = useT();
 
   const tiles: Tile[] = [];
   for (const p of playlists) {
     tiles.push({ id: p.id, name: playlistName(p, t), count: p.itemIds.length, cover: coverOf(p.itemIds, items), ...(p.system ? {} : { own: p }) });
-    if (p.system === 'later' && recent.length) {
-      tiles.push({ id: RECENT_ID, name: t('pl.recent'), count: recent.length, cover: coverOf(recent, items) });
+    if (p.system === 'later') {
+      if (recent.length) tiles.push({ id: RECENT_ID, name: t('pl.recent'), count: recent.length, cover: coverOf(recent, items) });
+      // Shown once it has enough to be useful (D64). Automatic: no rename, delete or menu.
+      if (picks.length >= TASTE_MIN) {
+        const cover = picks.find((x) => x.thumb);
+        tiles.push({ id: TASTE_ID, name: t('taste.name'), count: picks.length, ...(cover ? { cover: { thumb: cover.thumb } } : {}) });
+      }
     }
   }
 

@@ -93,6 +93,17 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Item → Save → sheet with every playlist; tapping fills/empties the box immediately; several at once. The button then says 保存済み.
 - [ ] Play something → it appears at the top of 再生履歴. Long-press a work in a list → remove it from that list only.
 
+### Added 2026-12-12 (D63–D66), not in an IPA yet
+- [ ] Search bar says 作品を検索. A 6th tag is refused with "タグは1回の検索で5つまでです。".
+- [ ] Item page: ☆ next to each CV, the circle and each tag; tap → ★. Settings → お気に入り lists them in 声優 / サークル / タグ; tap a name → its works; ★ removes it (D63).
+- [ ] Browse: favourites appear after the site's sections. A CV/tag chip goes into the search bar and fills; tap again → gone from both. Nothing loads until 検索. A circle chip opens its list directly.
+- [ ] Sort rows under the chips: home shows 新着 · 人気 · コメント数 · 古い順 · タイトル順; a tag / multi-tag / search list shows 新着 · 人気 · ランダム. Under 人気 the periods appear. Each tap loads once (D65).
+- [ ] Words + tags search (e.g. ツイン + 純愛) → 人気 → still only 純愛 works. Scroll to the end → page 2 keeps words, tags and order. ランダム → no "load more"; pull down → new shuffle.
+- [ ] Finish a work → it's dimmer in Browse and lists. Settings → 聴いた作品を暗くする off → normal again (D64).
+- [ ] After finishing / saving a few works, ライブラリ shows あなたの好み (after 再生履歴). It has no ⋯ menu; tapping a work opens it. Settings → 好みをリセット empties it (favourites stay).
+- [ ] On Browse, tap 探す again → back to 新着 at the top, search cleared. From another tab, 探す → Browse exactly as you left it (D66).
+- [ ] Lists opened before this build show sort rows after a pull-to-refresh (their saved copies didn't keep the sort bar).
+
 ### M6: hardening
 - [ ] Wi-Fi ↔ cellular switch mid-listen → exactly one re-probe, resumes at the saved position.
 - [ ] Airplane mode → pauses with Retry, zero requests while offline; on reconnect, a 1–3 s delay before anything.

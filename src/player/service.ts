@@ -1,7 +1,9 @@
 // RNTP playback service: lock screen / headphone / interruption events.
 
 import TrackPlayer, { Event, State } from 'react-native-track-player';
+import { isCatalogPage } from '../store/catalog';
 import { getItem, savePosition, updateItem } from '../store/library';
+import { tasteProgress } from '../store/taste';
 import { onPlaybackError, playItem } from './loadItem';
 import { remoteAction } from './remoteMath';
 import { resumePlayback } from './streamGuard';
@@ -13,8 +15,13 @@ let lastSaved = 0;
 let wasPlayingBeforeDuck = false;
 
 function saveNow(): void {
-  const { itemId, position } = player.get();
-  if (itemId && position > 0) savePosition(itemId, position);
+  const { itemId, position, duration } = player.get();
+  if (itemId && position > 0) {
+    savePosition(itemId, position);
+    // Taste points (D64): how far a site work was listened to. Never allowed to break playback.
+    const item = getItem(itemId);
+    if (item && isCatalogPage(item.url)) tasteProgress(item.url, position, duration || item.duration, item.title, item.thumb);
+  }
   lastSaved = Date.now();
 }
 

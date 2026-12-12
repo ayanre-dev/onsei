@@ -2,12 +2,25 @@
 // next page only after the person scrolls to the end and the previous load has finished, pull to
 // refresh, offline copy note, error banner. One page request per user action; nothing prefetched.
 
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppError, isAppError } from '../errors';
-import { type CatalogListing, type CatalogMenuEntry, completeCheckThenRetry, loadListing } from '../store/catalog';
+import {
+  type CatalogListing,
+  type CatalogMenuEntry,
+  type SortChoice,
+  type SortOption,
+  completeCheckThenRetry,
+  listSortOf,
+  listSortUrl,
+  loadListing,
+} from '../store/catalog';
+import { useStore } from '../store/createStore';
+import { settings } from '../store/settings';
+import { taste } from '../store/taste';
+import { finishedKeys, workKey } from '../store/tasteMath';
 import { c, pad } from '../theme';
 import { ErrorBanner } from './ErrorBanner';
 import { OfflineNote } from './OfflineNote';
@@ -20,6 +33,10 @@ export type ListingMode = 'replace' | 'more' | 'refresh';
 export function useListing(fallbackUrl: () => string) {
   const [current, setCurrent] = useState<string | null>(null);
   const [menu, setMenu] = useState<CatalogMenuEntry[]>([]);
+  /** The sort options the current list's first page offered (D65). */
+  const [sorts, setSorts] = useState<SortOption[]>([]);
+  /** The grid, once mounted (held in state, set by its ref callback, so nothing reads a ref in render). */
+  const [list, attachList] = useState<FlashListRef<Card> | null>(null);
   const [items, setItems] = useState<Card[]>([]);
   const [next, setNext] = useState<string | undefined>();
   const [busy, setBusy] = useState<ListingMode | null>(null);
@@ -56,6 +73,7 @@ export function useListing(fallbackUrl: () => string) {
         return [...prev, ...page.items.filter((i) => !seen.has(i.url))];
       });
       if (page.menu.length) setMenu(page.menu);
+      if (mode !== 'more') setSorts(page.sorts ?? []);
       setNext(page.nextPage);
       if (mode !== 'more' || page.offlineCopy != null) setOfflineCopy(page.offlineCopy);
       failed.current = null;
@@ -64,6 +82,8 @@ export function useListing(fallbackUrl: () => string) {
       if (ctrl.signal.aborted) return;
       if (isAppError(e) && e.kind === 'aborted') return;
       failed.current = { url, mode };
+      // A different list failed: never offer the previous list's sort options for it.
+      if (mode === 'replace') setSorts([]);
       setError(isAppError(e) ? e : new AppError('network', String(e)));
     } finally {
       if (inflight.current === ctrl) {
@@ -74,6 +94,28 @@ export function useListing(fallbackUrl: () => string) {
   }, []);
 
   const abort = useCallback(() => inflight.current?.abort(), []);
+  const scrollToTop = useCallback(
+    (animated = true) => {
+      try {
+        list?.scrollToOffset({ offset: 0, animated });
+      } catch {
+        // list not mounted yet
+      }
+    },
+    [list],
+  );
+  /**
+   * The same list in another order: one page load. The address is built by the app so every
+   * search word and tag is kept. A shuffle always loads fresh (a saved copy would be the same
+   * shuffle again); anything else may come from a saved copy like any page.
+   */
+  const sortBy = (choice: SortChoice) => {
+    if (!current || busy) return;
+    const url = listSortUrl(current, choice);
+    if (url === current && choice.key !== 'random') return;
+    scrollToTop(false);
+    void load(url, choice.key === 'random' ? 'refresh' : 'replace');
+  };
   const retry = () => {
     const f = failed.current;
     if (f) void load(f.url, f.mode);
@@ -92,16 +134,21 @@ export function useListing(fallbackUrl: () => string) {
     scrolled.current = true;
   };
 
-  return { current, menu, items, busy, error, offlineCopy, load, abort, retry, check, onEnd, onScroll };
+  return { current, menu, sorts, items, busy, error, offlineCopy, load, abort, retry, check, onEnd, onScroll, sortBy, scrollToTop, attachList };
 }
 
 export type ListingState = ReturnType<typeof useListing>;
 
 export function ListingView({ state }: { state: ListingState }) {
-  const { items, busy, error, offlineCopy, current } = state;
+  const { items, busy, error, offlineCopy, current, attachList, onScroll, onEnd, sorts, sortBy, load, retry, check } = state;
   const t = useT();
+  const dimOn = useStore(settings, (st) => st.dimFinished !== false);
+  const works = useStore(taste, (st) => st.works);
+  // Recomputed only when the taste store changes (a few hundred entries: well under a millisecond).
+  const finished = useMemo(() => (dimOn ? finishedKeys({ works, seen: {} }) : new Set<string>()), [dimOn, works]);
   return (
     <>
+      <SortRows sorts={sorts} current={current} busy={busy != null} sortBy={sortBy} />
       {offlineCopy != null && (
         <View style={{ paddingHorizontal: pad, paddingBottom: 8 }}>
           <OfflineNote savedAt={offlineCopy} />
@@ -110,7 +157,7 @@ export function ListingView({ state }: { state: ListingState }) {
 
       {error && (
         <View style={{ paddingHorizontal: pad, paddingBottom: 8 }}>
-          <ErrorBanner error={error} onRetry={state.retry} onCheck={state.check} />
+          <ErrorBanner error={error} onRetry={retry} onCheck={check} />
         </View>
       )}
 
@@ -118,35 +165,92 @@ export function ListingView({ state }: { state: ListingState }) {
         <Skeleton />
       ) : (
         <FlashList
+          ref={attachList}
           data={items}
           numColumns={2}
           keyExtractor={(i) => i.url}
           contentContainerStyle={{ paddingHorizontal: pad - 6, paddingBottom: 40 }}
           refreshing={busy === 'refresh'}
-          onRefresh={() => current && void state.load(current, 'refresh')}
-          onScrollBeginDrag={state.onScroll}
-          onEndReached={state.onEnd}
+          onRefresh={() => current && void load(current, 'refresh')}
+          onScrollBeginDrag={onScroll}
+          onEndReached={onEnd}
           onEndReachedThreshold={0.4}
           ListEmptyComponent={busy ? null : <Text style={s.empty}>{t('list.empty')}</Text>}
           ListFooterComponent={
             busy === 'more' ? <ActivityIndicator color={c.muted} style={{ margin: 20 }} /> : null
           }
-          renderItem={({ item }) => <Cell card={item} />}
+          extraData={finished}
+          renderItem={({ item }) => <Cell card={item} dim={finished.has(workKey(item.url))} />}
         />
       )}
     </>
   );
 }
 
-function Cell({ card }: { card: Card }) {
+function Cell({ card, dim }: { card: Card; dim?: boolean }) {
   const open = () => router.push({ pathname: '/item', params: { url: card.url, ...(card.thumb ? { thumb: card.thumb } : {}) } });
   return (
-    <Pressable style={s.cell} onPress={open}>
+    <Pressable style={[s.cell, dim && s.dim]} onPress={open}>
       <Thumb uri={card.thumb} title={card.title} style={s.thumb} onPress={open} />
       <Text style={s.cellTitle} numberOfLines={2}>
         {card.title}
       </Text>
     </Pressable>
+  );
+}
+
+/**
+ * Row 1: how the list is ordered; row 2 (rankings only): the period. Only what the page itself
+ * offers is shown, and only when there's a real choice. Disabled while a page is loading so fast
+ * taps can't queue several requests.
+ */
+function SortRows({
+  sorts,
+  current,
+  busy,
+  sortBy,
+}: {
+  sorts: SortOption[];
+  current: string | null;
+  busy: boolean;
+  sortBy: (choice: SortChoice) => void;
+}) {
+  const t = useT();
+  if (!current || sorts.length < 2) return null;
+  const now = listSortOf(current);
+  const active = sorts.find((o) => o.key === now.key);
+  const periods = active && active.periods.length > 1 ? active.periods : [];
+  const pick = (o: SortOption) => {
+    if (o.key === now.key && o.key !== 'random') return;
+    // A ranking opens on the period already chosen if this list offers it, else all time, else its first.
+    const period = o.periods.includes(now.period ?? 'all') ? now.period : o.periods.includes('all') ? 'all' : o.periods[0];
+    sortBy(period ? { key: o.key, period } : { key: o.key });
+  };
+  return (
+    <View style={[s.sorts, busy ? s.sortsBusy : null]} pointerEvents={busy ? 'none' : 'auto'}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sortRow}>
+        {sorts.map((o) => {
+          const on = o.key === now.key;
+          return (
+            <Pressable key={o.key} onPress={() => pick(o)} hitSlop={4} style={[s.sortChip, on && s.sortChipOn]}>
+              <Text style={[s.sortText, on && s.sortTextOn]}>{t(`sort.${o.key}`)}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {periods.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sortRow}>
+          {periods.map((p) => {
+            const on = (now.period ?? 'all') === p;
+            return (
+              <Pressable key={p} onPress={() => !on && sortBy({ key: now.key, period: p })} hitSlop={4} style={s.periodChip}>
+                <Text style={[s.periodText, on && s.periodTextOn]}>{t(`period.${p}`)}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </View>
   );
 }
 
@@ -166,6 +270,17 @@ function Skeleton() {
 
 const s = StyleSheet.create({
   cell: { flex: 1, margin: 6, minWidth: 0 },
+  dim: { opacity: 0.38 },
+  sorts: { paddingBottom: 4 },
+  sortsBusy: { opacity: 0.5 },
+  sortRow: { paddingHorizontal: pad, gap: 16, alignItems: 'center', paddingVertical: 4 },
+  sortChip: { paddingVertical: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  sortChipOn: { borderBottomColor: c.text },
+  sortText: { color: c.muted, fontSize: 14 },
+  sortTextOn: { color: c.text, fontWeight: '600' },
+  periodChip: { paddingVertical: 2 },
+  periodText: { color: c.faint, fontSize: 12 },
+  periodTextOn: { color: c.text, fontWeight: '600' },
   thumb: { width: '100%', aspectRatio: THUMB_ASPECT, borderRadius: 8 },
   cellTitle: { color: c.text, fontSize: 13, marginTop: 6, lineHeight: 17 },
   skeleton: { flexDirection: 'row', flexWrap: 'wrap' },

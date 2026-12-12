@@ -13,6 +13,8 @@ export const settings = createStore('onsei:settings', {
   language: 'ja' as Lang,
   /** Tags on the item screen (circle and CV always show). Tags are still learned for search. */
   showTags: true,
+  /** Browse and lists show finished works dimmer (D64). */
+  dimFinished: true,
 });
 
 // The i18n module keeps its own copy so pure helpers can use t() without the store.

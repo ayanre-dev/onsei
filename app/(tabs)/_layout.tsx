@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { browseTabPressed } from '../../src/components/browseTab';
 import { MINI_PLAYER_HEIGHT, MiniPlayer } from '../../src/components/MiniPlayer';
 import { usePlayer } from '../../src/player/state';
 import { c } from '../../src/theme';
@@ -35,7 +36,16 @@ export default function TabsLayout() {
           tabBarLabelPosition: 'beside-icon',
         }}
       >
-        <Tabs.Screen name="index" options={{ title: t('tab.browse'), tabBarLabel: label(t('tab.browse')) }} />
+        <Tabs.Screen
+          name="index"
+          options={{ title: t('tab.browse'), tabBarLabel: label(t('tab.browse')) }}
+          // From another tab: just switch (Browse keeps where it was). Already on Browse: go home.
+          listeners={({ navigation }) => ({
+            tabPress: () => {
+              if (navigation.isFocused()) browseTabPressed();
+            },
+          })}
+        />
         <Tabs.Screen name="library" options={{ title: t('tab.library'), tabBarLabel: label(t('tab.library')) }} />
         <Tabs.Screen name="settings" options={{ title: t('tab.settings'), tabBarLabel: label(t('tab.settings')) }} />
       </Tabs>

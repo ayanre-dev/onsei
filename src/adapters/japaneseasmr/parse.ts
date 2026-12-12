@@ -6,9 +6,12 @@ import type {
   CatalogItem,
   CatalogLink,
   CatalogListing,
+  CatalogListingItem,
   CatalogMenuEntry,
   DescriptionBlock,
+  SortOption,
 } from '../types';
+import { sortOptionsFrom } from './sort';
 
 interface HtmlNode {
   tag: string;
@@ -247,8 +250,60 @@ export function parseListing(html: string, pageUrl: string): CatalogListing {
     ? absoluteUrl(nextAnchor.attrs.href ?? '', pageUrl, true)
     : undefined;
 
-  return { items, ...(nextPage ? { nextPage } : {}) };
+  const sorts = readSorts(root, pageUrl);
+  return { items, ...(nextPage ? { nextPage } : {}), ...(sorts.length ? { sorts } : {}) };
 }
+
+/** The home page's list (newest works), possibly sorted or paged, but not a search or a tag. */
+function isHomeList(pageUrl: string): boolean {
+  try {
+    const u = new URL(pageUrl);
+    return /^\/(?:page\/\d+\/?)?$/.test(u.pathname) && !u.searchParams.has('s') && !u.searchParams.has('tag');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The sort options a list offers: its own sort bar (`div.sort-type`, on tag, CV and search pages),
+ * or on the home page the menu's "Sort posts by" links. Only the options are read; the app builds
+ * the addresses itself (sort.ts), so a link that would drop a tag is never followed.
+ */
+function readSorts(root: HtmlNode, pageUrl: string): SortOption[] {
+  const linksIn = (node: HtmlNode) =>
+    descendants(node, (n) => n.tag === 'a')
+      .map((a) => absoluteUrl(a.attrs.href ?? '', pageUrl, true))
+      .filter((u): u is string => u !== undefined);
+  const bar = descendants(root, (n) => hasClass(n, 'sort-type'))[0];
+  if (bar) return sortOptionsFrom(linksIn(bar));
+  if (!isHomeList(pageUrl)) return [];
+  const menu = descendants(root, (n) => n.attrs.id === 'menu-slide-in')[0];
+  return menu ? sortOptionsFrom(linksIn(menu).filter((u) => /[?&]orderby=/.test(u))) : [];
+}
+
+/** The site's "More Like This" box (YARPP) on an item page: up to 10 works, never the item itself. */
+function readRelated(root: HtmlNode, pageUrl: string): CatalogListingItem[] {
+  const box = descendants(root, (n) => hasClass(n, 'yarpp-related'))[0];
+  if (!box) return [];
+  const self = sameWork(pageUrl);
+  const seen = new Set<string>();
+  const out: CatalogListingItem[] = [];
+  for (const a of descendants(box, (n) => n.tag === 'a')) {
+    const url = absoluteUrl(a.attrs.href ?? '', pageUrl, true);
+    if (!url || seen.has(sameWork(url)) || sameWork(url) === self) continue;
+    const titleNode = descendants(a, (n) => hasClass(n, 'crp_title'))[0];
+    const title = (titleNode ? textContent(titleNode) : '') || (a.attrs.title ?? '').trim();
+    if (!title) continue;
+    seen.add(sameWork(url));
+    const img = descendants(a, (n) => n.tag === 'img')[0];
+    const thumb = img ? imageSrc(img, pageUrl) : undefined;
+    out.push({ title, url, ...(thumb ? { thumb } : {}) });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+const sameWork = (url: string) => url.replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
 
 export function parseItem(html: string, pageUrl: string): CatalogItem {
   const root = parseHtml(html);
@@ -263,6 +318,7 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
   const description = readDescription(root, pageUrl);
   const gallery = readGallery(root, pageUrl, thumb, description);
   const info = readInfo(root, pageUrl);
+  const related = readRelated(root, pageUrl);
   return {
     title,
     mediaUrl,
@@ -272,6 +328,7 @@ export function parseItem(html: string, pageUrl: string): CatalogItem {
     ...(chapters ? { chapters } : {}),
     ...(description ? { description } : {}),
     comments: readComments(root, pageUrl),
+    ...(related.length ? { related } : {}),
   };
 }
 
@@ -528,6 +585,8 @@ function keepForParsers(node: HtmlNode): boolean {
     id === 'jp-desc' ||
     id === 'englishDesc' ||
     hasClass(node, 'site-archive-posts') ||
+    hasClass(node, 'sort-type') ||
+    hasClass(node, 'yarpp-related') ||
     (node.tag === 'a' && hasClass(node, 'next')) ||
     (node.tag === 'table' && id === 'plyr-chapter-playlist') ||
     (node.tag === 'ol' && hasClass(node, 'comment-list')) ||
@@ -601,7 +660,7 @@ export function compactPage(html: string): string | null {
   if (kept.length === 0) return null;
   const out = `<html><body>${kept.join('')}</body></html>`;
   // Safety net: if compacting lost anything a parser needs, keep the whole page instead.
-  for (const mark of ['site-archive-posts', 'menu-slide-in', '.m3u8', 'plyr-chapter-playlist']) {
+  for (const mark of ['site-archive-posts', 'menu-slide-in', '.m3u8', 'plyr-chapter-playlist', 'sort-type', 'yarpp-related']) {
     if (html.includes(mark) && !out.includes(mark)) return null;
   }
   return out;

@@ -34,6 +34,24 @@ export interface CatalogListingItem {
 export interface CatalogListing {
   items: CatalogListingItem[];
   nextPage?: string;
+  /** The sort options this page offers (its own sort bar, or the home page's menu). */
+  sorts?: SortOption[];
+}
+
+/** How a list can be ordered, as the site offers it. */
+export type SortKey = 'recent' | 'popular' | 'comments' | 'random' | 'oldest' | 'title';
+/** The time window of a ranking ('all' = no window). */
+export type SortPeriod = 'recent' | 'week' | '2_weeks' | 'month' | '6_months' | 'year' | 'all';
+
+export interface SortOption {
+  key: SortKey;
+  /** Periods offered for a ranking, in display order; empty for the others. */
+  periods: SortPeriod[];
+}
+
+export interface SortChoice {
+  key: SortKey;
+  period?: SortPeriod;
 }
 
 export interface CatalogComment {
@@ -85,6 +103,8 @@ export interface CatalogItem extends ResolvedItem {
   description?: DescriptionBlock[];
   /** The comment page shown on the item page itself (no extra request). */
   comments?: CatalogComments;
+  /** The site's own "More Like This" works on the item page (no extra request). */
+  related?: CatalogListingItem[];
 }
 
 export interface SiteCatalog {
@@ -101,6 +121,14 @@ export interface SiteCatalog {
   parseListing(html: string, pageUrl: string): CatalogListing;
   parseItem(html: string, pageUrl: string): CatalogItem;
   parseComments(html: string, pageUrl: string): CatalogComments;
+  /** The same list in another order; every search word and tag is kept (the app builds the address). */
+  sortUrl?(url: string, choice: SortChoice): string;
+  /** The order a list address asks for. */
+  sortOf?(url: string): SortChoice;
+  /** Page n of the same list (same search, tags and order). */
+  pageUrl?(url: string, n: number): string;
+  /** The page number a list address shows (1 when it has none). */
+  pageOf?(url: string): number;
   /** Shrink a page to what the parsers read, for the cache; null = keep the page as is. */
   compactPage?(html: string): string | null;
 }

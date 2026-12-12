@@ -206,6 +206,9 @@ describe('JapaneseASMR catalog parsers', () => {
     ['search.html', 'https://japaneseasmr.com/?s=test', 'listing'],
     ['item-1.html', 'https://japaneseasmr.com/152833/', 'item'],
     ['item-2.html', 'https://japaneseasmr.com/153114/', 'item'],
+    ['tag.html', 'https://japaneseasmr.com/tag/pure-love/', 'listing'],
+    ['tags.html', 'https://japaneseasmr.com/tag/pure-love+whispering/', 'listing'],
+    ['wordandtag.html', 'https://japaneseasmr.com/?s=%E3%83%84%E3%82%A4%E3%83%B3&tag=pure-love', 'listing'],
   ])('compacted %s parses exactly like the full page and is much smaller', (name, url, kind) => {
     const raw = readFixture(name);
     const small = compactPage(raw)!;

@@ -9,6 +9,8 @@ import { SiteWebView } from '../src/site/SiteWebView';
 import { ensurePlaylists, library } from '../src/store/library';
 import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
+import { loadFavourites } from '../src/store/favourites';
+import { loadTaste } from '../src/store/taste';
 import { forgetAdMediaLinks, purgeOldSavedPages } from '../src/store/catalog';
 import { c } from '../src/theme';
 import { useT } from '../src/i18n';
@@ -48,7 +50,9 @@ export default function RootLayout() {
       // The old single Library list becomes "Listen later" (first run of this build only).
       .then(() => ensurePlaylists())
       .then(() => forgetAdMediaLinks());
-    Promise.all([settings.load(), libraryReady, tags.load(), net.ready, siteNet.ready, setupPlayer()])
+    // Favourites and taste repair themselves; a failure there must not hold up the app.
+    const extras = Promise.all([loadFavourites(), loadTaste()]).catch((e) => console.warn('startup extras', e));
+    Promise.all([settings.load(), libraryReady, tags.load(), extras, net.ready, siteNet.ready, setupPlayer()])
       .catch((e) => console.warn('startup', e))
       // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).
       .then(() => purgeOldSavedPages())
@@ -78,6 +82,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
         <Stack.Screen name="item" options={{ title: '' }} />
         <Stack.Screen name="list" options={{ title: '' }} />
+        <Stack.Screen name="favourites" options={{ title: t('fav.title') }} />
         <Stack.Screen name="playlist" options={{ title: '' }} />
         <Stack.Screen name="player/[id]" options={{ title: '' }} />
       </Stack>

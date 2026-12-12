@@ -1,5 +1,6 @@
 import Slider from '@react-native-community/slider';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { net } from '../../src/net';
@@ -8,7 +9,9 @@ import type { LogEntry } from '../../src/net/log';
 import { siteNet } from '../../src/site';
 import { clearSavedPages } from '../../src/store/catalog';
 import { useStore } from '../../src/store/createStore';
+import { favourites } from '../../src/store/favourites';
 import { settings } from '../../src/store/settings';
+import { resetTaste } from '../../src/store/taste';
 import { c, pad, radius } from '../../src/theme';
 import { locale, useT } from '../../src/i18n';
 
@@ -18,6 +21,8 @@ export default function Settings() {
   const censor = useStore(settings, (s) => s.thumbCensor);
   const language = useStore(settings, (s) => s.language);
   const showTags = useStore(settings, (s) => s.showTags);
+  const dimFinished = useStore(settings, (s) => s.dimFinished !== false);
+  const favCount = useStore(favourites, (s) => s.list.length);
   const t = useT();
   // Value shown while the slider is being dragged; the setting is saved on release.
   const [dragging, setDragging] = useState<number | null>(null);
@@ -46,6 +51,12 @@ export default function Settings() {
   const blocked = [...net.backoff.openHosts(), ...siteNet.backoff.openHosts()];
   const setBudget = (n: number) =>
     settings.set({ dailyBudget: Math.max(MIN_USER_BUDGET, Math.min(DEFAULT_POLICY.dailyBudget, n)) });
+
+  const askResetTaste = () =>
+    Alert.alert(t('alert.resetTaste'), t('alert.resetTasteBody'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('alert.resetTasteOk'), style: 'destructive', onPress: resetTaste },
+    ]);
 
   const resetBreakers = () =>
     Alert.alert(
@@ -173,6 +184,31 @@ export default function Settings() {
             thumbColor={c.text}
           />
         </View>
+        <View style={[s.row, s.sep]}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={s.label}>{t('set.dimFinished')}</Text>
+            <Text style={s.hint}>{t('set.dimFinishedHint')}</Text>
+          </View>
+          <Switch
+            value={dimFinished}
+            onValueChange={(v) => settings.set({ dimFinished: v })}
+            trackColor={{ false: c.border, true: c.muted }}
+            thumbColor={c.text}
+          />
+        </View>
+      </View>
+
+      <View style={s.card}>
+        <Pressable style={s.row} onPress={() => router.push('/favourites')}>
+          <Text style={s.label}>{t('set.favourites')}</Text>
+          <Text style={s.hint}>{favCount ? `${t('fav.count', { n: favCount })}  ›` : '›'}</Text>
+        </Pressable>
+        <Pressable style={[s.row, s.sep]} onPress={askResetTaste}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>{t('set.resetTaste')}</Text>
+            <Text style={s.hint}>{t('set.resetTasteHint')}</Text>
+          </View>
+        </Pressable>
       </View>
 
       <View style={s.card}>

@@ -1,15 +1,26 @@
 // What the Browse and Item screens call. One page request per user action, always via siteNet.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry } from '../adapters/types';
+import type {
+  CatalogComments,
+  CatalogItem,
+  CatalogLink,
+  CatalogListing,
+  CatalogMenuEntry,
+  SortChoice,
+  SortKey,
+  SortOption,
+  SortPeriod,
+} from '../adapters/types';
 import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
 import { bridge, catalogAdapter, openCheck, siteNet } from '../site';
 import { rememberTags } from './tags';
+import { tasteOpened } from './taste';
 import type { Item } from '../types';
 import { addItem, library, updateItem } from './library';
 
-export type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry };
+export type { CatalogComments, CatalogItem, CatalogLink, CatalogListing, CatalogMenuEntry, SortChoice, SortKey, SortOption, SortPeriod };
 
 /** Set when the device is offline and a saved copy was shown instead (ms it was saved; 0 = unknown). */
 export interface Offline {
@@ -128,8 +139,31 @@ export async function loadListing(
   } catch {
     // a listing without a menu is still a listing
   }
-  return { ...listing, menu, savedAt: p.savedAt, ...offlineOf(p) };
+  const nextPage = nextPageOf(url, listing.nextPage);
+  const { nextPage: _siteNext, ...rest } = listing;
+  return { ...rest, ...(nextPage ? { nextPage } : {}), menu, savedAt: p.savedAt, ...offlineOf(p) };
 }
+
+/**
+ * The next page, built from the address that was asked for (same search, tags and order) rather
+ * than taken from the page (D65). Only a later page number is accepted, so a list can never loop
+ * back on itself; a shuffled list has no next page (page 2 of a new shuffle would repeat or skip).
+ */
+export function nextPageOf(url: string, siteNext: string | undefined): string | undefined {
+  const c = catalogAdapter?.catalog;
+  if (!siteNext || !c) return undefined;
+  if (c.sortOf?.(url).key === 'random') return undefined;
+  if (!c.pageUrl || !c.pageOf) return siteNext;
+  const n = c.pageOf(siteNext);
+  if (n <= c.pageOf(url)) return undefined;
+  const built = c.pageUrl(url, n);
+  return bridge.isSiteUrl(built) ? built : undefined;
+}
+
+/** The same list in another order (the app builds the address; every word and tag is kept). */
+export const listSortUrl = (url: string, choice: SortChoice): string => catalogAdapter?.catalog.sortUrl?.(url, choice) ?? url;
+/** The order a list address asks for. */
+export const listSortOf = (url: string): SortChoice => catalogAdapter?.catalog.sortOf?.(url) ?? { key: 'recent' };
 
 const offlineOf = (p: Offline): Offline => (p.offlineCopy != null ? { offlineCopy: p.offlineCopy } : {});
 
@@ -138,6 +172,7 @@ export async function loadItemPage(url: string, opts: LoadOpts = {}): Promise<Ca
   const p = await page(url, opts);
   const item = parsed(url, p, () => a.catalog.parseItem(p.html, p.url));
   rememberTags(item.tags);
+  tasteOpened(url, item);
   return { ...item, ...offlineOf(p) };
 }
 

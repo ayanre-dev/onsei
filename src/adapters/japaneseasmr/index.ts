@@ -12,6 +12,7 @@ import {
   JAPANESE_ASMR_LISTING_CACHE_TTL_MS,
   JAPANESE_ASMR_POLICY,
 } from './policy';
+import { pageOf, pageUrl, sortOf, sortUrl } from './sort';
 
 const BASE_URL = 'https://japaneseasmr.com/';
 
@@ -55,6 +56,10 @@ const japaneseasmr: SiteAdapter = {
     searchUrl: (query) => `${BASE_URL}?s=${encodeURIComponent(query)}`,
     tagSlug,
     tagsUrl,
+    sortUrl,
+    sortOf,
+    pageUrl,
+    pageOf,
     allowedHosts: ALLOWED_HOSTS,
     listingCacheTtlMs: JAPANESE_ASMR_LISTING_CACHE_TTL_MS,
     itemCacheTtlMs: JAPANESE_ASMR_ITEM_CACHE_TTL_MS,

@@ -8,6 +8,8 @@ import { createStore } from './createStore';
 
 /** Enough for every tag a person will meet; oldest-learned dropped first. */
 const MAX_KNOWN = 3000;
+/** Tags in one search (D63). More almost always finds nothing and only makes the address long. */
+export const MAX_PICKED = 5;
 
 export interface Tag {
   slug: string;
@@ -65,18 +67,28 @@ export function suggestTags(text: string, limit = 6): Tag[] {
     .map((o) => o.tag);
 }
 
-export function pickTag(t: Tag) {
-  if (tags.get().picked.some((p) => p.slug === t.slug)) return;
+export type PickResult = 'added' | 'already' | 'full' | 'notTag';
+
+/** Stack a tag for the next search (at most MAX_PICKED). Nothing is loaded until Search. */
+export function pickTag(t: Tag): PickResult {
+  const picked = tags.get().picked;
+  if (picked.some((p) => p.slug === t.slug)) return 'already';
+  if (picked.length >= MAX_PICKED) return 'full';
   tags.set((s) => ({ picked: [...s.picked, t] }));
+  return 'added';
 }
 
-/** Pick a tag from an item page link. False if it isn't a single tag. */
-export function pickTagLink(link: CatalogLink): boolean {
+/** Pick a tag from a tag link (item page, favourite chip). */
+export function pickTagLink(link: CatalogLink): PickResult {
   const slug = slugOf(link.url);
-  if (!slug) return false;
-  pickTag({ slug, label: link.label });
-  return true;
+  if (!slug) return 'notTag';
+  return pickTag({ slug, label: link.label });
 }
+
+export const isPicked = (picked: readonly Tag[], url: string) => {
+  const slug = slugOf(url);
+  return slug != null && picked.some((p) => p.slug === slug);
+};
 
 export const unpickTag = (slug: string) => tags.set((s) => ({ picked: s.picked.filter((p) => p.slug !== slug) }));
 export const clearPicked = () => tags.set({ picked: [] });
@@ -86,5 +98,5 @@ export function stackedUrl(query: string): string | undefined {
   const picked = tags.get().picked;
   const build = catalogAdapter?.catalog.tagsUrl;
   if (!picked.length || !build) return undefined;
-  return build(picked.map((p) => p.slug), query);
+  return build(picked.slice(0, MAX_PICKED).map((p) => p.slug), query);
 }
