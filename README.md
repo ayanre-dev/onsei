@@ -101,6 +101,7 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Words + tags search (e.g. ツイン + 純愛) → 人気 → still only 純愛 works. Scroll to the end → page 2 keeps words, tags and order. ランダム → no "load more"; pull down → new shuffle.
 - [ ] Finish a work → it's dimmer in Browse and lists. Settings → 聴いた作品を暗くする off → normal again (D64).
 - [ ] After finishing / saving a few works, ライブラリ shows あなたの好み (after 再生履歴). It has no ⋯ menu; tapping a work opens it. Settings → 好みをリセット empties it (favourites stay).
+- [ ] Works already in your playlists / 再生履歴 count toward あなたの好み without opening them again (if their page was saved on the phone).
 - [ ] On Browse, tap 探す again → back to 新着 at the top, search cleared. From another tab, 探す → Browse exactly as you left it (D66).
 - [ ] Lists opened before this build show sort rows after a pull-to-refresh (their saved copies didn't keep the sort bar).
 

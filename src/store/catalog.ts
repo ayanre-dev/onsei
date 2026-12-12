@@ -16,7 +16,7 @@ import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
 import { bridge, catalogAdapter, openCheck, siteNet } from '../site';
 import { rememberTags } from './tags';
-import { tasteOpened } from './taste';
+import { tasteKnows, tasteOpened, tasteProgress } from './taste';
 import type { Item } from '../types';
 import { addItem, library, updateItem } from './library';
 
@@ -120,6 +120,39 @@ export function forgetAdMediaLinks(): void {
   };
   const stale = library.get().items.filter((i) => i.mediaUrl && isCatalogPage(i.url) && isAd(i.mediaUrl));
   for (const i of stale) updateItem(i.id, { mediaUrl: undefined, totalLength: undefined });
+}
+
+/**
+ * Works saved or played before taste learning existed (D64) only have a title and an audio link in
+ * the library. Learn their tags, voice actors and circle from the copy of their page already saved
+ * on the phone: zero requests (a work without a saved copy waits until its page is opened). Works
+ * already learned are skipped, so later launches do almost nothing. One work per short pause, after
+ * the app is up, so startup and scrolling never stall.
+ */
+export async function learnFromSavedPages(): Promise<number> {
+  const a = catalogAdapter;
+  if (!a) return 0;
+  const s = library.get();
+  const wanted = new Set([...s.playlists.flatMap((p) => p.itemIds), ...s.recent]);
+  const todo = s.items.filter((i) => wanted.has(i.id) && isCatalogPage(i.url) && !tasteKnows(i.url));
+  let learned = 0;
+  for (const it of todo) {
+    await new Promise((r) => setTimeout(r, 40));
+    try {
+      const saved = siteNet.savedPage(it.url);
+      if (!saved) continue;
+      const parsedItem = a.catalog.parseItem(saved.text, it.url);
+      // Dated when the page was saved (or added), so old works fade like anything else.
+      const at = saved.savedAt || it.addedAt || Date.now();
+      tasteOpened(it.url, parsedItem, at);
+      const pos = library.get().positions[it.id];
+      if (pos && pos > 0) tasteProgress(it.url, pos, it.duration, it.title, it.thumb, at);
+      learned += 1;
+    } catch {
+      // An unreadable saved copy is skipped (and is read again when the page is opened).
+    }
+  }
+  return learned;
 }
 
 /** Settings → "Clear saved pages". */

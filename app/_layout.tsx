@@ -11,7 +11,7 @@ import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
 import { loadFavourites } from '../src/store/favourites';
 import { loadTaste } from '../src/store/taste';
-import { forgetAdMediaLinks, purgeOldSavedPages } from '../src/store/catalog';
+import { forgetAdMediaLinks, learnFromSavedPages, purgeOldSavedPages } from '../src/store/catalog';
 import { c } from '../src/theme';
 import { useT } from '../src/i18n';
 
@@ -56,7 +56,11 @@ export default function RootLayout() {
       .catch((e) => console.warn('startup', e))
       // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).
       .then(() => purgeOldSavedPages())
-      .finally(() => setReady(true));
+      .finally(() => {
+        setReady(true);
+        // In the background once the app is up: zero requests, one work at a time (D64).
+        learnFromSavedPages().catch((e) => console.warn('taste backfill', e));
+      });
   }, []);
 
   if (!ready) {

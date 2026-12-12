@@ -6,7 +6,7 @@ import type { CatalogItem } from '../adapters/types';
 import { createStore } from './createStore';
 import { favKeyOf, tagSlugOf } from './favourites';
 import { plainSlug } from './favouritesMath';
-import { type TasteState, noteOpened, noteProgress, repairTaste } from './tasteMath';
+import { type TasteState, noteOpened, noteProgress, repairTaste, workKey } from './tasteMath';
 
 export const taste = createStore('onsei:taste', { works: {}, seen: {} } as TasteState);
 
@@ -18,8 +18,8 @@ export async function loadTaste(): Promise<void> {
 const slugs = (links: { url: string }[] | undefined) =>
   (links ?? []).map((l) => tagSlugOf(l.url)).filter((s): s is string => Boolean(s)).map(plainSlug);
 
-/** An item page was opened and parsed. */
-export function tasteOpened(url: string, item: CatalogItem): void {
+/** An item page was opened and parsed (`at`: when; a page learned from a saved copy uses its date). */
+export function tasteOpened(url: string, item: CatalogItem, at = Date.now()): void {
   try {
     const circle = item.circleUrl ? favKeyOf('circle', item.circleUrl) : undefined;
     taste.set((s) =>
@@ -34,7 +34,7 @@ export function tasteOpened(url: string, item: CatalogItem): void {
           ...(circle ? { circle } : {}),
           related: item.related ?? [],
         },
-        Date.now(),
+        at,
       ),
     );
   } catch (e) {
@@ -43,14 +43,20 @@ export function tasteOpened(url: string, item: CatalogItem): void {
 }
 
 /** The player saved a position for a site work. Written only when something that counts changed. */
-export function tasteProgress(url: string, pos: number, duration: number | undefined, title: string, thumb?: string): void {
+export function tasteProgress(url: string, pos: number, duration: number | undefined, title: string, thumb?: string, at = Date.now()): void {
   try {
     const s = taste.get();
-    const next = noteProgress(s, url, pos, duration, Date.now(), { title, ...(thumb ? { thumb } : {}) });
+    const next = noteProgress(s, url, pos, duration, at, { title, ...(thumb ? { thumb } : {}) });
     if (next !== s) taste.set(next);
   } catch (e) {
     console.warn('taste', e);
   }
+}
+
+/** Already learned from this work's page (its traits are known). */
+export function tasteKnows(url: string): boolean {
+  const w = taste.get().works[workKey(url)];
+  return Boolean(w && w.openedAt > 0);
 }
 
 /** Settings → "Reset taste": forget the learned points. Favourites are kept. */

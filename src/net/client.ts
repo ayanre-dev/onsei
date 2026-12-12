@@ -373,6 +373,14 @@ export function createNetClient(deps: NetDeps) {
     log,
     backoff,
     budget,
+    /**
+     * The saved copy of a page, if there is one (fresh or expired). Only reads what is already on
+     * the phone: never sends a request, never counts against anything, doesn't change the cache.
+     */
+    savedPage(url: string): { text: string; savedAt?: number } | undefined {
+      const e = cache.peek(url);
+      return e && e.status === 200 ? { text: e.text, ...(e.savedAt != null ? { savedAt: e.savedAt } : {}) } : undefined;
+    },
     /** Drop one saved page (e.g. it could not be parsed), so the next open fetches it again. */
     forget(url: string) {
       cache.delete(url);
