@@ -93,7 +93,7 @@ Turn on the dev network log: Settings → Network log (dev builds only). Every c
 - [ ] Item → Save → sheet with every playlist; tapping fills/empties the box immediately; several at once. The button then says 保存済み.
 - [ ] Play something → it appears at the top of 再生履歴. Long-press a work in a list → remove it from that list only.
 
-### Added 2026-12-12 (D63–D66), not in an IPA yet
+### Added 2026-12-12 (D63–D66), IPA run 48981072058
 - [ ] Search bar says 作品を検索. A 6th tag is refused with "タグは1回の検索で5つまでです。".
 - [ ] Item page: ☆ next to each CV, the circle and each tag; tap → ★. Settings → お気に入り lists them in 声優 / サークル / タグ; tap a name → its works; ★ removes it (D63).
 - [ ] Browse: favourites appear after the site's sections. A CV/tag chip goes into the search bar and fills; tap again → gone from both. Nothing loads until 検索. A circle chip opens its list directly.
