@@ -1,10 +1,10 @@
-import { type ErrorBoundaryProps, Stack, useSegments } from 'expo-router';
+import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullTitleHost } from '../src/components/FullTitle';
-import { MINI_PLAYER_HEIGHT, MiniPlayer } from '../src/components/MiniPlayer';
+import { MiniPlayer } from '../src/components/MiniPlayer';
 import { usePlayer } from '../src/player/state';
 import { net } from '../src/net';
 import { setupPlayer } from '../src/player/setup';
@@ -48,13 +48,28 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
  */
 const MINI_ON = new Set(['item', 'list', 'favourites', 'playlist', 'stats']);
 
+/**
+ * The screen plus a mini player under it. Part of the screen itself (the stack's `screenLayout`),
+ * so it slides in and out with its screen: never two mini players at once during a transition.
+ */
+function WithMiniPlayer({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const hasTrack = usePlayer((s) => s.itemId != null);
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={{ flex: 1 }}>{children}</View>
+      {hasTrack ? (
+        <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
+          <MiniPlayer />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const t = useT();
   const [ready, setReady] = useState(false);
-  const insets = useSafeAreaInsets();
-  const segments = useSegments();
-  const hasTrack = usePlayer((s) => s.itemId != null);
-  const showMini = hasTrack && MINI_ON.has(segments[0] ?? '');
 
   useEffect(() => {
     // Persisted rate-limit state (both clients) must be loaded before any request can be made.
@@ -90,17 +105,14 @@ export default function RootLayout() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style="light" />
       <Stack
-        screenOptions={({ route }) => ({
+        screenOptions={{
           headerStyle: { backgroundColor: c.bg },
           headerTintColor: c.text,
           headerTitleStyle: { color: c.text },
           headerShadowVisible: false,
-          // Room for the mini player so it never covers the end of the page.
-          contentStyle: {
-            backgroundColor: c.bg,
-            paddingBottom: hasTrack && MINI_ON.has(route.name) ? MINI_PLAYER_HEIGHT + insets.bottom : 0,
-          },
-        })}
+          contentStyle: { backgroundColor: c.bg },
+        }}
+        screenLayout={({ route, children }) => (MINI_ON.has(route.name) ? <WithMiniPlayer>{children}</WithMiniPlayer> : children)}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
         <Stack.Screen name="item" options={{ title: '' }} />
@@ -110,11 +122,6 @@ export default function RootLayout() {
         <Stack.Screen name="stats" options={{ title: '' }} />
         <Stack.Screen name="player/[id]" options={{ title: '' }} />
       </Stack>
-      {showMini ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom, backgroundColor: c.surface }}>
-          <MiniPlayer />
-        </View>
-      ) : null}
       <FullTitleHost />
       {/* One in-app browser for the whole app: hidden unless a Cloudflare check is showing. */}
       <SiteWebView />
