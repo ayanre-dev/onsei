@@ -11,6 +11,7 @@ import { ErrorBanner } from '../src/components/ErrorBanner';
 import { GalleryStrip, GalleryViewer } from '../src/components/Gallery';
 import { OfflineNote } from '../src/components/OfflineNote';
 import { PlaylistSheet } from '../src/components/PlaylistSheet';
+import { showFullTitle } from '../src/components/FullTitle';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, type CatalogLink, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
@@ -250,12 +251,16 @@ export default function ItemScreen() {
       <Text style={s.section}>{t('item.chapters')}</Text>
       {chapters.length > 1 ? (
         chapters.map((ch, i) => (
-          <View key={`${ch.start}-${i}`} style={s.chapter}>
+          <Pressable
+            key={`${ch.start}-${i}`}
+            style={({ pressed }) => [s.chapter, pressed && { opacity: 0.6 }]}
+            onLongPress={() => showFullTitle(ch.title === 'Full track' ? t('fullTrack') : ch.title)}
+          >
             <Text style={s.chTime}>{fmt(ch.start)}</Text>
             <Text style={s.chTitle} numberOfLines={2}>
               {ch.title === 'Full track' ? t('fullTrack') : ch.title}
             </Text>
-          </View>
+          </Pressable>
         ))
       ) : (
         <Text style={s.hint}>{item ? t('item.noChapters') : ' '}</Text>

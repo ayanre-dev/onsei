@@ -5,6 +5,7 @@ import { c } from '../theme';
 import type { Chapter } from '../types';
 import { fmtTime } from './Scrubber';
 import { useT } from '../i18n';
+import { showFullTitle } from './FullTitle';
 
 export function ChapterList({ chapters, position }: { chapters: Chapter[]; position: number }) {
   const active = currentChapterIndex(chapters, position);
@@ -17,6 +18,7 @@ export function ChapterList({ chapters, position }: { chapters: Chapter[]; posit
       renderItem={({ item, index }) => (
         <Pressable
           onPress={() => guardedSeek(item.start)}
+          onLongPress={() => showFullTitle(item.title === 'Full track' ? t('fullTrack') : item.title)}
           style={({ pressed }) => [s.row, pressed && { backgroundColor: c.raised }]}
         >
           <Text style={[s.num, index === active && s.on]}>{index + 1}</Text>
