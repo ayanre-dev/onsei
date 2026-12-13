@@ -12,6 +12,7 @@ import { useStore } from '../../src/store/createStore';
 import { favourites } from '../../src/store/favourites';
 import { settings } from '../../src/store/settings';
 import { resetTaste } from '../../src/store/taste';
+import { resetStats } from '../../src/store/stats';
 import { c, pad, radius } from '../../src/theme';
 import { locale, useT } from '../../src/i18n';
 
@@ -56,6 +57,12 @@ export default function Settings() {
     Alert.alert(t('alert.resetTaste'), t('alert.resetTasteBody'), [
       { text: t('cancel'), style: 'cancel' },
       { text: t('alert.resetTasteOk'), style: 'destructive', onPress: resetTaste },
+    ]);
+
+  const askResetStats = () =>
+    Alert.alert(t('alert.resetStats'), t('alert.resetStatsBody'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('alert.resetTasteOk'), style: 'destructive', onPress: resetStats },
     ]);
 
   const resetBreakers = () =>
@@ -207,6 +214,12 @@ export default function Settings() {
           <View style={{ flex: 1 }}>
             <Text style={s.label}>{t('set.resetTaste')}</Text>
             <Text style={s.hint}>{t('set.resetTasteHint')}</Text>
+          </View>
+        </Pressable>
+        <Pressable style={[s.row, s.sep]} onPress={askResetStats}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>{t('set.resetStats')}</Text>
+            <Text style={s.hint}>{t('set.resetStatsHint')}</Text>
           </View>
         </Pressable>
       </View>

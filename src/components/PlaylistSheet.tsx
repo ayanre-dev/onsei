@@ -9,6 +9,7 @@ import { library, setItemInPlaylist } from '../store/library';
 import type { Playlist } from '../store/playlists';
 import { c, pad, radius } from '../theme';
 import { useT } from '../i18n';
+import { tap } from '../haptics';
 
 export function playlistName(p: Playlist, t: ReturnType<typeof useT>): string {
   return p.system === 'later' ? t('pl.later') : p.name;
@@ -36,7 +37,10 @@ export function PlaylistSheet({ itemId, onClose }: { itemId: string | null; onCl
                 <Pressable
                   key={p.id}
                   style={({ pressed }) => [s.row, pressed && { backgroundColor: c.raised }]}
-                  onPress={() => setItemInPlaylist(p.id, itemId, !inside)}
+                  onPress={() => {
+                    tap();
+                    setItemInPlaylist(p.id, itemId, !inside);
+                  }}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: inside }}
                 >

@@ -16,7 +16,10 @@ import { addPlaylist, library, removePlaylist, renamePlaylistById } from '../../
 import { type Playlist, RECENT_ID, coverOf } from '../../src/store/playlists';
 import type { Item } from '../../src/types';
 import { c, pad, radius } from '../../src/theme';
-import { useT } from '../../src/i18n';
+import { getLang, useT } from '../../src/i18n';
+import { press } from '../../src/haptics';
+import { stats } from '../../src/store/stats';
+import { fmtDuration, summary } from '../../src/store/statsMath';
 
 interface Tile {
   id: string;
@@ -25,6 +28,28 @@ interface Tile {
   cover?: Pick<Item, 'thumb'>;
   /** The person's own playlist (can be renamed / deleted). */
   own?: Playlist;
+}
+
+/** This week's and today's listening time; tap for the full stats (D70). */
+function StatsStrip() {
+  // Primitive selections (a new object each time would re-render forever); read with the current day.
+  const week = useStore(stats, (st) => summary(st, Date.now()).week);
+  const today = useStore(stats, (st) => summary(st, Date.now()).today);
+  const all = useStore(stats, (st) => summary(st, Date.now()).all);
+  const t = useT();
+  const sum = { week, today, all };
+  const dur = (sec: number) => fmtDuration(sec, getLang());
+  return (
+    <Pressable style={({ pressed }) => [s.statsStrip, pressed && { backgroundColor: c.raised }]} onPress={() => router.push('/stats')}>
+      <View style={{ flex: 1 }}>
+        <Text style={s.statsTitle}>{t('stats.title')}</Text>
+        <Text style={s.statsLine} numberOfLines={1}>
+          {sum.all > 0 ? t('stats.strip', { week: dur(sum.week), today: dur(sum.today) }) : t('stats.stripEmpty')}
+        </Text>
+      </View>
+      <Text style={s.statsLine}>›</Text>
+    </Pressable>
+  );
 }
 
 export default function Library() {
@@ -96,15 +121,29 @@ export default function Library() {
         keyExtractor={(tile) => tile.id}
         contentContainerStyle={{ paddingHorizontal: pad - 6, paddingBottom: 40 }}
         ListHeaderComponent={
-          <Pressable style={({ pressed }) => [s.newBtn, pressed && { backgroundColor: c.raised }]} onPress={create}>
-            <Text style={s.newText}>{t('pl.new')}</Text>
-          </Pressable>
+          <>
+            <StatsStrip />
+            <Pressable style={({ pressed }) => [s.newBtn, pressed && { backgroundColor: c.raised }]} onPress={create}>
+              <Text style={s.newText}>{t('pl.new')}</Text>
+            </Pressable>
+          </>
         }
         renderItem={({ item: tile }) => {
           const open = () => router.push({ pathname: '/playlist', params: { id: tile.id } });
-          const menu = tile.own ? () => options(tile.own!) : undefined;
+          const own = tile.own;
+          const menu = own ? () => options(own) : undefined;
           return (
-            <Pressable style={cardStyles.cell} onPress={open} onLongPress={menu}>
+            <Pressable
+              style={cardStyles.cell}
+              onPress={open}
+              onLongPress={
+                menu &&
+                (() => {
+                  press();
+                  menu();
+                })
+              }
+            >
               {/* Long-press on the cover peeks at it (censor); long-press on the name opens the menu. */}
               <Thumb uri={tile.cover?.thumb} title={tile.name} style={cardStyles.thumb} onPress={open} />
               <View style={s.labelRow}>
@@ -130,6 +169,18 @@ export default function Library() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
+  statsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    margin: 6,
+    marginTop: 12,
+    padding: 14,
+    backgroundColor: c.surface,
+    borderRadius: radius,
+  },
+  statsTitle: { color: c.text, fontSize: 15, fontWeight: '600' },
+  statsLine: { color: c.muted, fontSize: 13, marginTop: 2 },
   newBtn: {
     margin: 6,
     marginTop: 12,

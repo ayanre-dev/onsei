@@ -4,6 +4,8 @@ import TrackPlayer, { Event, State } from 'react-native-track-player';
 import { isCatalogPage } from '../store/catalog';
 import { getItem, savePosition, updateItem } from '../store/library';
 import { tasteProgress } from '../store/taste';
+import { statsFinished, statsListened } from '../store/stats';
+import { listenedBetween } from '../store/statsMath';
 import { onPlaybackError, playItem } from './loadItem';
 import { remoteAction } from './remoteMath';
 import { resumePlayback } from './streamGuard';
@@ -13,14 +15,40 @@ import { player } from './state';
 
 let lastSaved = 0;
 let wasPlayingBeforeDuck = false;
+/** Listening stats (D70): the last position report, and seconds listened not yet written. */
+let statsItem: string | null = null;
+let statsPos: number | null = null;
+let statsPending = 0;
+
+/** Count the time between two position reports as listened (seeks and pauses add nothing). */
+function countListening(itemId: string | null, position: number): void {
+  if (itemId !== statsItem) {
+    flushStats();
+    statsItem = itemId;
+    statsPos = null;
+  }
+  statsPending += listenedBetween(statsPos, position);
+  statsPos = position;
+}
+
+function flushStats(): void {
+  const sec = statsPending;
+  statsPending = 0;
+  if (!statsItem || sec <= 0) return;
+  const item = getItem(statsItem);
+  if (item) statsListened(item.url, sec, item.title, item.thumb);
+}
 
 function saveNow(): void {
   const { itemId, position, duration } = player.get();
+  flushStats();
   if (itemId && position > 0) {
     savePosition(itemId, position);
     // Taste points (D64): how far a site work was listened to. Never allowed to break playback.
     const item = getItem(itemId);
-    if (item && isCatalogPage(item.url)) tasteProgress(item.url, position, duration || item.duration, item.title, item.thumb);
+    if (item && isCatalogPage(item.url) && tasteProgress(item.url, position, duration || item.duration, item.title, item.thumb)) {
+      statsFinished();
+    }
   }
   lastSaved = Date.now();
 }
@@ -94,6 +122,7 @@ export default async function service(): Promise<void> {
 
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, (e) => {
     player.set({ position: e.position, duration: e.duration, buffered: e.buffered ?? 0 });
+    countListening(player.get().itemId, e.position);
     if (Date.now() - lastSaved >= 15_000) saveNow();
     rememberDuration(e.duration);
     sleepTick();

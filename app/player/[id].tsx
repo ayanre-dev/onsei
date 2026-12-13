@@ -8,6 +8,7 @@ import { Scrubber } from '../../src/components/Scrubber';
 import { SleepButton } from '../../src/components/SleepButton';
 import { Thumb } from '../../src/components/Thumb';
 import { showFullTitle } from '../../src/components/FullTitle';
+import { tap } from '../../src/haptics';
 import { cancelLoad, playItem } from '../../src/player/loadItem';
 import { resumePlayback } from '../../src/player/streamGuard';
 import { jump, nextChapter, previousChapter } from '../../src/player/seek';
@@ -35,6 +36,7 @@ export default function PlayerScreen() {
   if (!item) return <View style={s.screen} />;
 
   const toggle = () => {
+    tap();
     if (!isCurrent || p.error) return void playItem(item.id);
     if (playing) void TrackPlayer.pause();
     else void resumePlayback();

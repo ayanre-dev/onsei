@@ -42,14 +42,21 @@ export function tasteOpened(url: string, item: CatalogItem, at = Date.now()): vo
   }
 }
 
-/** The player saved a position for a site work. Written only when something that counts changed. */
-export function tasteProgress(url: string, pos: number, duration: number | undefined, title: string, thumb?: string, at = Date.now()): void {
+/**
+ * The player saved a position for a site work. Written only when something that counts changed.
+ * Returns true when this save finished the work (past 75 %, once per listen-through).
+ */
+export function tasteProgress(url: string, pos: number, duration: number | undefined, title: string, thumb?: string, at = Date.now()): boolean {
   try {
     const s = taste.get();
     const next = noteProgress(s, url, pos, duration, at, { title, ...(thumb ? { thumb } : {}) });
-    if (next !== s) taste.set(next);
+    if (next === s) return false;
+    taste.set(next);
+    const key = workKey(url);
+    return (next.works[key]?.finishes ?? 0) > (s.works[key]?.finishes ?? 0);
   } catch (e) {
     console.warn('taste', e);
+    return false;
   }
 }
 

@@ -10,6 +10,7 @@ import type { Item } from '../types';
 import { c, pad } from '../theme';
 import { useT } from '../i18n';
 import { Thumb } from './Thumb';
+import { press } from '../haptics';
 
 /** Site items open their item screen (description, chapters, comments, Play); direct links have only the player. */
 export function openItem(item: Item): void {
@@ -24,7 +25,13 @@ export function ItemRow({ item, position, onLongPress }: { item: Item; position?
     <Pressable
       style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}
       onPress={() => openItem(item)}
-      onLongPress={onLongPress}
+      onLongPress={
+        onLongPress &&
+        (() => {
+          press();
+          onLongPress();
+        })
+      }
     >
       {item.thumb ? <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => openItem(item)} /> : null}
       <View style={{ flex: 1 }}>

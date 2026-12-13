@@ -196,6 +196,33 @@ const S = {
 
   // Taste
   'taste.name': ['Based on your taste', 'あなたの好み'],
+  // Listening stats (D70)
+  'stats.title': ['Listening stats', '再生の記録'],
+  'stats.strip': ['This week {week} · Today {today}', '今週 {week}・今日 {today}'],
+  'stats.stripEmpty': ['Listening stats start when you play something', '再生すると記録が始まります'],
+  'stats.today': ['Today', '今日'],
+  'stats.week': ['This week', '今週'],
+  'stats.month': ['This month', '今月'],
+  'stats.all': ['All time', 'これまで'],
+  'stats.days7': ['7 days', '7日'],
+  'stats.days30': ['30 days', '30日'],
+  'stats.finished': ['Finished', '聴き終えた作品'],
+  'stats.finishedLine': ['{month} this month · {all} in all', '今月 {month}・合計 {all}'],
+  'stats.topWorks': ['Most listened works', 'よく聴いた作品'],
+  'stats.topCvs': ['Voice actors', '声優'],
+  'stats.topCircles': ['Circles', 'サークル'],
+  'stats.topTags': ['Tags', 'タグ'],
+  'stats.none': ['Nothing yet', 'まだありません'],
+  'stats.hint': [
+    'Counts only time actually playing. Kept on your phone; nothing is sent anywhere. Voice actors, circles and tags are known for works whose page you opened.',
+    '実際に再生した時間だけを数えます。この端末内だけに保存し、どこにも送信しません。声優・サークル・タグは作品ページを開いた作品だけわかります。',
+  ],
+  'stats.tapBar': ['Tap a bar to see that day', '棒をタップするとその日の時間を表示'],
+  'set.resetStats': ['Reset listening stats', '再生の記録をリセット'],
+  'set.resetStatsHint': ['Clears time listened and finished counts.', '再生時間と聴き終えた数を消去します。'],
+  'alert.resetStats': ['Reset listening stats?', '再生の記録をリセットしますか？'],
+  'alert.resetStatsBody': ['All listening time and finished counts are cleared. Playlists, taste and resume positions stay.', '再生時間と聴き終えた数がすべて消えます。プレイリスト・好み・再生位置は残ります。'],
+  'mini.track': ['Track {i}/{n}', 'トラック {i}/{n}'],
   'taste.empty': [
     'Fills up as you listen: works you finish, save and replay teach it what you like.',
     '聴くほど増えていきます。最後まで聴いた作品・保存した作品・聴き直した作品から好みを学びます。',

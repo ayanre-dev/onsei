@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { c, pad, radius } from '../theme';
 import { useT } from '../i18n';
+import { press } from '../haptics';
 
 let current: string | null = null;
 const listeners = new Set<() => void>();
@@ -20,7 +21,9 @@ const subscribe = (l: () => void) => {
 };
 
 export function showFullTitle(title: string): void {
-  if (title.trim()) set(title);
+  if (!title.trim()) return;
+  press();
+  set(title);
 }
 
 export function FullTitleHost() {

@@ -15,6 +15,7 @@ import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
 import { loadFavourites } from '../src/store/favourites';
 import { loadTaste } from '../src/store/taste';
+import { loadStats } from '../src/store/stats';
 import { forgetAdMediaLinks, learnFromSavedPages, purgeOldSavedPages } from '../src/store/catalog';
 import { c } from '../src/theme';
 import { useT } from '../src/i18n';
@@ -45,7 +46,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
  * Pushed screens that show the mini player at the bottom (the tabs have their own, above the tab
  * bar; the player screen is the full player, so not there).
  */
-const MINI_ON = new Set(['item', 'list', 'favourites', 'playlist']);
+const MINI_ON = new Set(['item', 'list', 'favourites', 'playlist', 'stats']);
 
 export default function RootLayout() {
   const t = useT();
@@ -65,7 +66,7 @@ export default function RootLayout() {
       .then(() => ensurePlaylists())
       .then(() => forgetAdMediaLinks());
     // Favourites and taste repair themselves; a failure there must not hold up the app.
-    const extras = Promise.all([loadFavourites(), loadTaste()]).catch((e) => console.warn('startup extras', e));
+    const extras = Promise.all([loadFavourites(), loadTaste(), loadStats()]).catch((e) => console.warn('startup extras', e));
     Promise.all([settings.load(), libraryReady, tags.load(), extras, net.ready, siteNet.ready, setupPlayer()])
       .catch((e) => console.warn('startup', e))
       // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).
@@ -106,6 +107,7 @@ export default function RootLayout() {
         <Stack.Screen name="list" options={{ title: '' }} />
         <Stack.Screen name="favourites" options={{ title: t('fav.title') }} />
         <Stack.Screen name="playlist" options={{ title: '' }} />
+        <Stack.Screen name="stats" options={{ title: '' }} />
         <Stack.Screen name="player/[id]" options={{ title: '' }} />
       </Stack>
       {showMini ? (

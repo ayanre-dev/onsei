@@ -13,6 +13,7 @@ import { settings } from '../store/settings';
 import { c } from '../theme';
 import { censorLevel, coverCrop, hashComponents, mosaicColors } from './censor';
 import { useT } from '../i18n';
+import { press } from '../haptics';
 
 export { THUMB_ASPECT, clampAspect } from './censor';
 
@@ -162,7 +163,11 @@ export function Thumb({
     <Pressable
       style={[s.box, style]}
       onPress={showRetry ? retry : onPress}
-      onLongPress={() => uri && setPeek(true)}
+      onLongPress={() => {
+        if (!uri) return;
+        press();
+        setPeek(true);
+      }}
       onPressOut={() => setPeek(false)}
       delayLongPress={250}
     >

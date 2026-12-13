@@ -12,6 +12,7 @@ import { GalleryStrip, GalleryViewer } from '../src/components/Gallery';
 import { OfflineNote } from '../src/components/OfflineNote';
 import { PlaylistSheet } from '../src/components/PlaylistSheet';
 import { showFullTitle } from '../src/components/FullTitle';
+import { press, tap } from '../src/haptics';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, type CatalogLink, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
@@ -195,6 +196,7 @@ export default function ItemScreen() {
               style={[s.tag, pickedSlugs.has(tag.url) && s.tagPicked]}
               onPress={() => openList(tag, '')}
               onLongPress={() => {
+                press();
                 const r = pickTagLink(tag);
                 if (r === 'added' || r === 'already') setAddedNote(t('item.tagAdded', { tag: tag.label }));
                 else if (r === 'full') setAddedNote(t('browse.tagLimit', { n: MAX_PICKED }));
@@ -283,7 +285,10 @@ function FavStar({ kind, link }: { kind: FavKind; link: CatalogLink }) {
   const on = useStore(favourites, (st) => isFavourite(st.list, kind, link.url));
   return (
     <Pressable
-      onPress={() => toggleFavourite(kind, link.label, link.url)}
+      onPress={() => {
+        tap();
+        toggleFavourite(kind, link.label, link.url);
+      }}
       hitSlop={8}
       accessibilityLabel={on ? t('item.favRemove') : t('item.favAdd')}
     >
