@@ -16,8 +16,8 @@ import { AppError } from '../errors';
 import { USER_AGENT } from '../net/headers';
 import { bridge, catalogAdapter, openCheck, siteNet } from '../site';
 import { rememberTags } from './tags';
-import { tasteKnows, tasteOpened, tasteProgress } from './taste';
-import { statsKnows, statsOpened } from './stats';
+import { taste, tasteKnows, tasteOpened, tasteProgress } from './taste';
+import { statsBackfill, statsKnows, statsOpened } from './stats';
 import type { Item } from '../types';
 import { addItem, library, updateItem } from './library';
 
@@ -157,6 +157,9 @@ export async function learnFromSavedPages(): Promise<number> {
       // An unreadable saved copy is skipped (and is read again when the page is opened).
     }
   }
+  // After names were learned from saved pages: old works into listening stats, once (D74).
+  const lib = library.get();
+  statsBackfill(lib.items, lib.positions, taste.get());
   return learned;
 }
 

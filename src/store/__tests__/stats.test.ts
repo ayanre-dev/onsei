@@ -2,6 +2,7 @@ import {
   DAYS_MAX,
   WORKS_MAX,
   addListen,
+  backfillOld,
   dayKey,
   emptyStats,
   fmtDuration,
@@ -125,6 +126,43 @@ describe('stats', () => {
     expect(Object.keys(r.traits)).toEqual(['cv:a']);
     expect(r.finished).toEqual({});
     expect(repairStats(null)).toEqual(emptyStats());
+  });
+
+  describe('old works (estimated, once)', () => {
+    const old = [
+      { key: W, url: fb.url, title: 'Work 1', reached: 3000, finishes: 1, meta: meta.meta },
+      { key: 'japaneseasmr.com/2/', url: 'https://japaneseasmr.com/2/', title: 'Work 2', reached: 600, finishes: 0 },
+    ];
+
+    it('adds estimated time to works, names and all time, never to a day', () => {
+      const s = backfillOld(emptyStats(), old, T0);
+      expect(s.works[W].sec).toBe(3000);
+      expect(s.works['japaneseasmr.com/2/'].sec).toBe(600);
+      expect(topTraits(s, 'cv', 5)).toEqual([{ label: 'CV A', sec: 3000 }]);
+      expect(s.days).toEqual({});
+      expect(summary(s, T0)).toMatchObject({ today: 0, week: 0, month: 0, all: 3600, finishedMonth: 0, finishedAll: 1 });
+      expect(s.backfilled).toBe(true);
+    });
+
+    it('runs only once', () => {
+      const s = backfillOld(emptyStats(), old, T0);
+      expect(backfillOld(s, old, T0)).toBe(s);
+    });
+
+    it("doesn't count twice what stats already measured", () => {
+      let s = noteMeta(emptyStats(), W, meta, T0);
+      s = addListen(s, W, 1000, T0, fb); // listened since stats started
+      s = noteFinished(s, T0); // that finish is already counted
+      s = backfillOld(s, old, T0);
+      expect(s.works[W].sec).toBe(3000); // 1000 measured + 2000 estimated
+      expect(summary(s, T0)).toMatchObject({ today: 1000, all: 3600, finishedAll: 1 });
+    });
+
+    it('survives storage', () => {
+      const s = repairStats(JSON.parse(JSON.stringify(backfillOld(emptyStats(), old, T0))));
+      expect(s.earlier).toEqual({ sec: 3600, finished: 1 });
+      expect(s.backfilled).toBe(true);
+    });
   });
 
   it('formats durations', () => {

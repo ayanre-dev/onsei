@@ -54,6 +54,8 @@ export default function StatsScreen() {
         ))}
       </View>
 
+      {state.earlier.sec > 0 ? <Text style={s.hint}>{t('stats.earlier', { time: dur(state.earlier.sec) })}</Text> : null}
+
       <View style={s.card}>
         <View style={s.rangeRow}>
           <Text style={s.chartValue}>{shown ? `${dayLabel(shown.day)} · ${dur(shown.sec)}` : t('stats.tapBar')}</Text>

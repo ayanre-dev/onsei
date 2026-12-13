@@ -6,8 +6,9 @@ import type { CatalogItem } from '../adapters/types';
 import { createStore } from './createStore';
 import { favKeyOf, tagSlugOf } from './favourites';
 import { plainSlug } from './favouritesMath';
-import { type Named, type StatsState, addListen, emptyStats, noteFinished, noteMeta, repairStats } from './statsMath';
-import { workKey } from './tasteMath';
+import { type Named, type OldWork, type StatsState, addListen, backfillOld, emptyStats, noteFinished, noteMeta, repairStats } from './statsMath';
+import { type TasteState, workKey } from './tasteMath';
+import type { Item } from '../types';
 
 export const stats = createStore('onsei:stats', emptyStats());
 
@@ -70,5 +71,59 @@ export function statsFinished(at = Date.now()): void {
   }
 }
 
+/** The circle's name from its key (`host/category/name/`) when its page label isn't known. */
+const circleLabel = (key: string) => {
+  const last = key.replace(/\/+$/, '').split('/').pop() ?? key;
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+};
+
+/**
+ * Once (D74): works played before stats existed, with time estimated from how far each got (the
+ * furthest point taste saw, or the saved resume position). Zero requests; never on a date.
+ */
+export function statsBackfill(items: readonly Item[], positions: Record<string, number>, tasteState: TasteState, at = Date.now()): void {
+  try {
+    if (stats.get().backfilled) return;
+    const byKey = new Map<string, OldWork>();
+    for (const it of items) {
+      const pos = positions[it.id] ?? 0;
+      if (!(pos > 0)) continue;
+      const key = workKey(it.url);
+      byKey.set(key, { key, url: it.url, title: it.title, ...(it.thumb ? { thumb: it.thumb } : {}), reached: it.duration ? Math.min(pos, it.duration) : pos, finishes: 0 });
+    }
+    for (const [key, w] of Object.entries(tasteState.works)) {
+      if (!w.played && !(w.maxPos > 0)) continue;
+      const prev = byKey.get(key);
+      const reachedRaw = Math.max(prev?.reached ?? 0, w.maxPos);
+      const reached = w.duration ? Math.min(reachedRaw, w.duration) : reachedRaw;
+      const meta =
+        w.openedAt > 0
+          ? {
+              cvs: w.cvs.map((k) => ({ key: k, label: k })),
+              tags: w.tags.map((k) => ({ key: k, label: k })),
+              ...(w.circle ? { circle: { key: w.circle, label: circleLabel(w.circle) } } : {}),
+            }
+          : undefined;
+      byKey.set(key, {
+        key,
+        url: prev?.url ?? w.url,
+        title: prev?.title || w.title,
+        ...(prev?.thumb || w.thumb ? { thumb: prev?.thumb || w.thumb } : {}),
+        reached,
+        finishes: w.finishes,
+        ...(meta ? { meta } : {}),
+      });
+    }
+    stats.set((s) => backfillOld(s, [...byKey.values()], at));
+  } catch (e) {
+    console.warn('stats backfill', e);
+  }
+}
+
 /** Settings → "Reset stats". */
-export const resetStats = () => stats.set(emptyStats());
+// Reset doesn't bring the old estimate back (it stays marked as made).
+export const resetStats = () => stats.set({ ...emptyStats(), backfilled: true });

@@ -217,6 +217,10 @@ const S = {
     'Counts only time actually playing. Kept on your phone; nothing is sent anywhere. Voice actors, circles and tags are known for works whose page you opened.',
     '実際に再生した時間だけを数えます。この端末内だけに保存し、どこにも送信しません。声優・サークル・タグは作品ページを開いた作品だけわかります。',
   ],
+  'stats.earlier': [
+    'All time includes about {time} estimated from before stats started (how far you got in each work).',
+    '「これまで」のうち約{time}は、記録を始める前の推定です（各作品をどこまで聴いたかから計算）。',
+  ],
   'stats.tapBar': ['Tap a bar to see that day', '棒をタップするとその日の時間を表示'],
   'set.resetStats': ['Reset listening stats', '再生の記録をリセット'],
   'set.resetStatsHint': ['Clears time listened and finished counts.', '再生時間と聴き終えた数を消去します。'],

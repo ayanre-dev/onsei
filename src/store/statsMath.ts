@@ -38,9 +38,59 @@ export interface StatsState {
   traits: Record<string, Totals>;
   /** Local day → works finished (past 75 %) that day. */
   finished: Record<string, number>;
+  /**
+   * Listening from before stats existed (D74): estimated from how far each work got, with no
+   * dates, so it counts in "all time" and the top lists but never in a day, week or month.
+   */
+  earlier: { sec: number; finished: number };
+  /** The estimate above has been made (once). */
+  backfilled: boolean;
 }
 
-export const emptyStats = (): StatsState => ({ days: {}, works: {}, traits: {}, finished: {} });
+export const emptyStats = (): StatsState => ({ days: {}, works: {}, traits: {}, finished: {}, earlier: { sec: 0, finished: 0 }, backfilled: false });
+
+/** One work known from before stats existed. */
+export interface OldWork {
+  key: string;
+  url: string;
+  title: string;
+  thumb?: string;
+  /** Furthest point reached / saved position, seconds (already capped at the length). */
+  reached: number;
+  /** Times finished before (taste's count). */
+  finishes: number;
+  /** Names when the work's own page is known (else taken from the stats entry, if any). */
+  meta?: WorkMeta;
+}
+
+/**
+ * Once: add old works with their estimated listening time (how far they got, minus what stats
+ * already measured for them, so nothing is counted twice). Their names count toward the top lists.
+ * `measuredFinishes` is how many finishes stats already counted by day (also not counted twice).
+ */
+export function backfillOld(state: StatsState, old: OldWork[], now: number): StatsState {
+  if (state.backfilled) return state;
+  let s: StatsState = state;
+  let earlierSec = 0;
+  let tasteFinishes = 0;
+  for (const w of old) {
+    tasteFinishes += Math.max(0, Math.floor(w.finishes) || 0);
+    const info = { url: w.url, title: w.title, ...(w.thumb ? { thumb: w.thumb } : {}) };
+    if (w.meta && !s.works[w.key]?.meta) s = noteMeta(s, w.key, { ...info, meta: w.meta }, now);
+    const est = Math.floor(Math.max(0, (Number.isFinite(w.reached) ? w.reached : 0) - (s.works[w.key]?.sec ?? 0)));
+    if (est < 1) continue;
+    s = addListen(s, w.key, est, s.works[w.key]?.lastAt ?? now, info);
+    earlierSec += est;
+  }
+  const measuredFinishes = Object.values(state.finished).reduce((a, b) => a + b, 0);
+  return {
+    ...s,
+    // Estimates never land on a date: day totals stay exactly as measured.
+    days: state.days,
+    earlier: { sec: state.earlier.sec + earlierSec, finished: state.earlier.finished + Math.max(0, tasteFinishes - measuredFinishes) },
+    backfilled: true,
+  };
+}
 
 export const DAYS_MAX = 800;
 export const WORKS_MAX = 600;
@@ -197,9 +247,9 @@ export function summary(state: StatsState, now: number): Summary {
     today: state.days[today] ?? 0,
     week: sumWhere(state.days, (k) => k >= week && k <= today),
     month: sumWhere(state.days, (k) => k.startsWith(month)),
-    all: sumWhere(state.days, () => true),
+    all: sumWhere(state.days, () => true) + state.earlier.sec,
     finishedMonth: sumWhere(state.finished, (k) => k.startsWith(month)),
-    finishedAll: sumWhere(state.finished, () => true),
+    finishedAll: sumWhere(state.finished, () => true) + state.earlier.finished,
   };
 }
 
@@ -278,5 +328,7 @@ export function repairStats(raw: unknown): StatsState {
     }
     out.traits = capBy(out.traits, TRAITS_MAX, (t) => t.sec);
   }
+  if (isObj(raw.earlier)) out.earlier = { sec: num(raw.earlier.sec) ?? 0, finished: num(raw.earlier.finished) ?? 0 };
+  out.backfilled = raw.backfilled === true;
   return out;
 }
