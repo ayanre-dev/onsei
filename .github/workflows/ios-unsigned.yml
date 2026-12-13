@@ -14,6 +14,10 @@ on:
         type: choice
         options: [Release, Debug]
         default: Release
+      label:
+        description: Short name put in the IPA file name (letters, digits, dashes), e.g. v2-stats
+        type: string
+        default: ''
 
 concurrency:
   group: ios-unsigned-${{ github.ref }}
@@ -40,6 +44,7 @@ jobs:
     timeout-minutes: 90
     env:
       CONFIGURATION: ${{ inputs.configuration }}
+      LABEL: ${{ inputs.label }}
     steps:
       - uses: actions/checkout@v4
 
@@ -85,7 +90,8 @@ jobs:
           APP="build/Build/Products/${CONFIGURATION}-iphoneos/${SCHEME}.app"
           rm -rf Payload && mkdir Payload
           cp -R "$APP" Payload/
-          IPA="Onsei-${CONFIGURATION}-unsigned.ipa"
+          SAFE_LABEL="$(printf '%s' "$LABEL" | tr -cd 'A-Za-z0-9-')"
+          IPA="Onsei-${SAFE_LABEL:+$SAFE_LABEL-}${CONFIGURATION}-unsigned.ipa"
           zip -qry "$IPA" Payload
           echo "IPA=$IPA" >> "$GITHUB_ENV"
           ls -lh "$IPA"
