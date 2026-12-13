@@ -13,6 +13,7 @@ import { c, pad } from '../theme';
 import { sleepLabel } from './SleepButton';
 import { useSleep } from '../player/sleep';
 import { Thumb } from './Thumb';
+import { showFullTitle } from './FullTitle';
 import { useT } from '../i18n';
 
 export const MINI_PLAYER_HEIGHT = 60;
@@ -46,7 +47,7 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
     <View style={[s.bar, style]}>
       <View style={[s.buffer, { width: `${bufProgress * 100}%` }]} />
       <View style={[s.progress, { width: `${progress * 100}%` }]} />
-      <Pressable style={s.main} onPress={open} accessibilityLabel={t('mini.now', { title: item.title })}>
+      <Pressable style={s.main} onPress={open} onLongPress={() => showFullTitle(item.title)} accessibilityLabel={t('mini.now', { title: item.title })}>
         <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={open} />
         <View style={{ flex: 1 }}>
           <Text style={s.title} numberOfLines={1}>

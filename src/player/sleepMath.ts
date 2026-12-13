@@ -40,7 +40,13 @@ export function fmtCountdown(sec: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-/** Library progress: fraction 0..1 and a short label. Finished = within 30 s of the end. */
+/** Listened to this much of a work → it counts as finished (Library label, taste, dimming). */
+export const FINISH_FRACTION = 0.75;
+
+/**
+ * Library progress: fraction 0..1 and a short label. Finished = past 75 %; the bar still shows
+ * where you are (with the time left) until the last 30 s.
+ */
 export function listenProgress(
   position: number | undefined,
   duration: number | undefined,
@@ -57,6 +63,8 @@ export function listenProgress(
     : '';
   if (!duration || duration <= 0) return { fraction: 0, label: pos > 0 ? track + t('prog.in', { time: fmtCountdown(pos) }) : null };
   if (pos >= duration - 30) return { fraction: 1, label: t('prog.finished') };
+  if (pos >= duration * FINISH_FRACTION)
+    return { fraction: Math.min(1, pos / duration), label: `${t('prog.finished')} · ${t('prog.left', { time: fmtCountdown(duration - pos) })}` };
   if (pos <= 0) return { fraction: 0, label: starts ? t('prog.tracks', { n: starts.length }) : null };
   return { fraction: Math.min(1, pos / duration), label: track + t('prog.left', { time: fmtCountdown(duration - pos) }) };
 }

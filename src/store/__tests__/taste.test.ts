@@ -53,6 +53,15 @@ describe('progress', () => {
     expect(finishedKeys(s).has(workKey(`${SITE}1/`))).toBe(true);
   });
 
+  it('past 75 % counts as finished; 74 % does not', () => {
+    const k = workKey(`${SITE}1/`);
+    const below = noteProgress(empty, `${SITE}1/`, 2664, 3600, T0, { title: '' });
+    expect(below.works[k].finishes).toBe(0);
+    const past = noteProgress(below, `${SITE}1/`, 2700, 3600, T0, { title: '' });
+    expect(past.works[k].finishes).toBe(1);
+    expect(finishedKeys(past).has(k)).toBe(true);
+  });
+
   it('returns the same state when nothing that counts changed (no storage write)', () => {
     const s = noteProgress(empty, `${SITE}1/`, 100, 3600, T0, { title: 'a' });
     expect(noteProgress(s, `${SITE}1/`, 120, 3600, T0 + 15_000, { title: 'a' })).toBe(s);

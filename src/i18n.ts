@@ -16,6 +16,7 @@ const S = {
 
   // Common
   cancel: ['Cancel', 'キャンセル'],
+  close: ['Close', '閉じる'],
   retry: ['Retry', '再試行'],
   done: ['Done', '完了'],
   showLess: ['Show less', '閉じる'],

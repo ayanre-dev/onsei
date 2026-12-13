@@ -25,6 +25,7 @@ import { c, pad } from '../theme';
 import { ErrorBanner } from './ErrorBanner';
 import { OfflineNote } from './OfflineNote';
 import { THUMB_ASPECT, Thumb } from './Thumb';
+import { showFullTitle } from './FullTitle';
 import { useT } from '../i18n';
 
 type Card = CatalogListing['items'][number];
@@ -190,7 +191,7 @@ export function ListingView({ state }: { state: ListingState }) {
 function Cell({ card, dim }: { card: Card; dim?: boolean }) {
   const open = () => router.push({ pathname: '/item', params: { url: card.url, ...(card.thumb ? { thumb: card.thumb } : {}) } });
   return (
-    <Pressable style={[s.cell, dim && s.dim]} onPress={open}>
+    <Pressable style={[s.cell, dim && s.dim]} onPress={open} onLongPress={() => showFullTitle(card.title)}>
       <Thumb uri={card.thumb} title={card.title} style={s.thumb} onPress={open} />
       <Text style={s.cellTitle} numberOfLines={2}>
         {card.title}

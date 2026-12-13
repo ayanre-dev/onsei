@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ItemRow, openItem } from '../src/components/ItemRow';
 import { Thumb } from '../src/components/Thumb';
+import { showFullTitle } from '../src/components/FullTitle';
 import { TASTE_ID, useTastePicks } from '../src/components/useTastePicks';
 import { playlistName } from '../src/components/PlaylistSheet';
 import { useStore } from '../src/store/createStore';
@@ -35,7 +36,7 @@ function TasteList() {
         ListHeaderComponent={<Text style={s.tasteHint}>{t('taste.hint')}</Text>}
         ListEmptyComponent={<Text style={s.empty}>{t('taste.empty')}</Text>}
         renderItem={({ item: p }) => (
-          <Pressable style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]} onPress={() => open(p.url, p.thumb)}>
+          <Pressable style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]} onPress={() => open(p.url, p.thumb)} onLongPress={() => showFullTitle(p.title)}>
             <Thumb uri={p.thumb} title={p.title} style={s.rowThumb} onPress={() => open(p.url, p.thumb)} />
             <Text style={s.rowTitle} numberOfLines={2}>
               {p.title}

@@ -2,6 +2,8 @@
 // list. Pure and tested; the store is in taste.ts. Everything comes from pages the person opened
 // and from the player: nothing is ever fetched to learn a taste.
 
+import { FINISH_FRACTION } from '../player/sleepMath';
+
 /** One work the person opened or played. */
 export interface WorkStats {
   url: string;
@@ -22,7 +24,7 @@ export interface WorkStats {
   /** Furthest point reached, seconds. */
   maxPos: number;
   duration?: number;
-  /** Times listened to the end (last 10 %). */
+  /** Times finished (listened past 75 %). */
   finishes: number;
   /** Can count another finish (went back below half since the last one). */
   armed: boolean;
@@ -61,8 +63,8 @@ const TEXT_MAX = 300;
 const DAY = 86_400_000;
 /** Points halve every 60 days. */
 export const HALF_LIFE_MS = 60 * DAY;
-/** Finished = reached the last 10 %. */
-export const FINISH_FRACTION = 0.9;
+/** Finished = listened past 75 % (shared with the Library label). */
+export { FINISH_FRACTION };
 /** Stopped within 2 minutes and not back for 3 days: "not for me". */
 const SKIP_SEC = 120;
 const SKIP_AFTER_MS = 3 * DAY;

@@ -59,6 +59,9 @@ describe('listenProgress (Library bar)', () => {
   it('not started → no bar, no label', () => expect(listenProgress(undefined, 3600)).toEqual({ fraction: 0, label: null }));
   it('halfway → half a bar and time left', () => expect(listenProgress(1800, 3600)).toEqual({ fraction: 0.5, label: '30:00 left' }));
   it('near the end → finished', () => expect(listenProgress(3590, 3600)).toEqual({ fraction: 1, label: 'Finished' }));
+  it('past 75 % → finished, bar and time left still shown', () =>
+    expect(listenProgress(2880, 3600)).toEqual({ fraction: 0.8, label: 'Finished · 12:00 left' }));
+  it('just under 75 % → not finished', () => expect(listenProgress(2600, 3600).label).toBe('16:40 left'));
   it('length unknown yet → position only, no bar', () => expect(listenProgress(90, undefined)).toEqual({ fraction: 0, label: '1:30 in' }));
   it('with tracks → which track the saved position is in', () => {
     const starts = chapters.map((c) => c.start);

@@ -7,6 +7,7 @@ import { ErrorBanner } from '../../src/components/ErrorBanner';
 import { Scrubber } from '../../src/components/Scrubber';
 import { SleepButton } from '../../src/components/SleepButton';
 import { Thumb } from '../../src/components/Thumb';
+import { showFullTitle } from '../../src/components/FullTitle';
 import { cancelLoad, playItem } from '../../src/player/loadItem';
 import { resumePlayback } from '../../src/player/streamGuard';
 import { jump, nextChapter, previousChapter } from '../../src/player/seek';
@@ -45,7 +46,7 @@ export default function PlayerScreen() {
         <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
           {item.thumb ? <Thumb uri={item.thumb} title={item.title} style={s.thumb} /> : null}
           <View style={{ flex: 1 }}>
-            <Text style={s.title} numberOfLines={3}>
+            <Text style={s.title} numberOfLines={3} onLongPress={() => showFullTitle(item.title)}>
               {item.title}
             </Text>
             <Text style={s.host}>{hostLabel(item.url)}</Text>
