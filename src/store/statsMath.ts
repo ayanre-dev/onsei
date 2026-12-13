@@ -46,9 +46,15 @@ export const DAYS_MAX = 800;
 export const WORKS_MAX = 600;
 export const TRAITS_MAX = 2000;
 const TEXT_MAX = 200;
-const NAMES_MAX = 40;
+const NAMES_MAX = 20;
 /** A forward step bigger than this between two position reports is a seek, not listening. */
 export const MAX_STEP_SEC = 5;
+
+/**
+ * Which works stay when over the cap: any work with listening time outranks one only opened
+ * (browsing hundreds of pages must never push out time already counted), then the most recent.
+ */
+const workRank = (w: WorkTime) => (w.sec > 0 ? 1e15 : 0) + w.lastAt;
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 /** Local calendar day of a timestamp. */
@@ -97,7 +103,7 @@ export function noteMeta(state: StatsState, key: string, info: { url: string; ti
     meta,
     ...(info.thumb ? { thumb: info.thumb } : prev?.thumb ? { thumb: prev.thumb } : {}),
   };
-  return { ...state, works: capBy({ ...state.works, [key]: work }, WORKS_MAX, (w) => w.lastAt) };
+  return { ...state, works: capBy({ ...state.works, [key]: work }, WORKS_MAX, workRank) };
 }
 
 /** Add listening time to a day, a work and everything the work is known to be. */
@@ -127,7 +133,7 @@ export function addListen(
   return {
     ...state,
     days: keepRecentDays({ ...state.days, [day]: (state.days[day] ?? 0) + sec }),
-    works: capBy({ ...state.works, [key]: work }, WORKS_MAX, (w) => w.lastAt),
+    works: capBy({ ...state.works, [key]: work }, WORKS_MAX, workRank),
     traits: capBy(traits, TRAITS_MAX, (t) => t.sec),
   };
 }
@@ -263,7 +269,7 @@ export function repairStats(raw: unknown): StatsState {
         ...(meta ? { meta } : {}),
       };
     }
-    out.works = capBy(out.works, WORKS_MAX, (w) => w.lastAt);
+    out.works = capBy(out.works, WORKS_MAX, workRank);
   }
   if (isObj(raw.traits)) {
     for (const [k, v] of Object.entries(raw.traits)) {

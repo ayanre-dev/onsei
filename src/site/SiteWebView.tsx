@@ -2,7 +2,7 @@
 // Cloudflare check. It loads site pages for siteNet via the bridge; it never solves anything,
 // and its cookies never leave it.
 
-import { type ComponentType, type Ref, useEffect, useRef, useState } from 'react';
+import { type ComponentType, type Ref, memo, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview';
@@ -25,7 +25,12 @@ const WebView = RNWebView as unknown as ComponentType<WebViewProps & { ref?: Ref
 const BLANK = { html: '<html><body></body></html>' };
 const allowedHosts = catalogAdapter?.catalog.allowedHosts ?? [];
 
-export function SiteWebView() {
+/**
+ * Memoised (no props): the root layout re-renders on every navigation and when playback starts or
+ * stops (mini player, D67); none of that may reach the WebView. It re-renders only from its own
+ * state and hooks, exactly as before.
+ */
+export const SiteWebView = memo(function SiteWebView() {
   const ref = useRef<WebViewHandle>(null);
   // null = blank page. Never pass `about:blank` as a uri: react-native-webview treats any
   // host-less URL as a file and WKWebView throws ("about:blank is not a file URL"), killing the app.
@@ -173,7 +178,7 @@ export function SiteWebView() {
       </View>
     </View>
   );
-}
+});
 
 const s = StyleSheet.create({
   // Kept 1×1 and transparent instead of unmounted, so its session (and the check) survives.

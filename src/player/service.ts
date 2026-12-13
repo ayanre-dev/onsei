@@ -31,7 +31,12 @@ function countListening(itemId: string | null, position: number): void {
   statsPos = position;
 }
 
-function flushStats(): void {
+/**
+ * Write the listened seconds. While playing, only once a minute has built up (each write stores
+ * the whole stats record); a pause, track change or error writes whatever is pending.
+ */
+function flushStats(force = true): void {
+  if (!force && statsPending < 60) return;
   const sec = statsPending;
   statsPending = 0;
   if (!statsItem || sec <= 0) return;
@@ -39,9 +44,9 @@ function flushStats(): void {
   if (item) statsListened(item.url, sec, item.title, item.thumb);
 }
 
-function saveNow(): void {
+function saveNow(forceStats = true): void {
   const { itemId, position, duration } = player.get();
-  flushStats();
+  flushStats(forceStats);
   if (itemId && position > 0) {
     savePosition(itemId, position);
     // Taste points (D64): how far a site work was listened to. Never allowed to break playback.
@@ -123,7 +128,7 @@ export default async function service(): Promise<void> {
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, (e) => {
     player.set({ position: e.position, duration: e.duration, buffered: e.buffered ?? 0 });
     countListening(player.get().itemId, e.position);
-    if (Date.now() - lastSaved >= 15_000) saveNow();
+    if (Date.now() - lastSaved >= 15_000) saveNow(false);
     rememberDuration(e.duration);
     sleepTick();
   });

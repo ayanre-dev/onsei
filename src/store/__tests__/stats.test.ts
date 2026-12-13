@@ -1,5 +1,6 @@
 import {
   DAYS_MAX,
+  WORKS_MAX,
   addListen,
   dayKey,
   emptyStats,
@@ -93,6 +94,15 @@ describe('stats', () => {
     for (let i = 0; i < DAYS_MAX + 5; i++) s = addListen(s, W, 1, T0 - i * DAY, fb);
     expect(Object.keys(s.days)).toHaveLength(DAYS_MAX);
     expect(s.days[dayKey(T0)]).toBe(1);
+  });
+
+  it('browsing many pages never pushes out works with listening time', () => {
+    let s = addListen(emptyStats(), W, 600, T0, fb);
+    for (let i = 0; i < WORKS_MAX + 20; i++) {
+      s = noteMeta(s, `japaneseasmr.com/x${i}/`, { ...meta, url: `https://japaneseasmr.com/x${i}/` }, T0 + 1000 + i);
+    }
+    expect(Object.keys(s.works)).toHaveLength(WORKS_MAX);
+    expect(s.works[W].sec).toBe(600);
   });
 
   it('top lists skip anything under a minute', () => {
