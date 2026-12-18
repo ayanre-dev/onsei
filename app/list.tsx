@@ -6,7 +6,6 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ListingView, useListing } from '../src/components/Listing';
 import { homeUrl, isCatalogPage } from '../src/store/catalog';
-import { c } from '../src/theme';
 
 export default function ListScreen() {
   const { url, title } = useLocalSearchParams<{ url: string; title?: string }>();
@@ -29,5 +28,5 @@ export default function ListScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
 });

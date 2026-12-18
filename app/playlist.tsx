@@ -121,7 +121,7 @@ function OwnList({ id }: { id: string | undefined }) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   inputRow: { flexDirection: 'row', gap: 8, padding: pad },
   input: {
     flex: 1,

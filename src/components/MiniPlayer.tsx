@@ -15,7 +15,7 @@ import { press, tap } from '../haptics';
 import { useStore } from '../store/createStore';
 import { library } from '../store/library';
 import { c } from '../theme';
-import { sleepLabel } from './SleepButton';
+import { sleepLabel } from './PlayerMenu';
 import { useSleep } from '../player/sleep';
 import { Icon } from './Icon';
 import { Thumb } from './Thumb';
@@ -134,7 +134,7 @@ const s = StyleSheet.create({
     height: MINI_PLAYER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: c.raised,
+    backgroundColor: c.bar,
     borderRadius: 18,
     overflow: 'hidden',
     paddingRight: 12,

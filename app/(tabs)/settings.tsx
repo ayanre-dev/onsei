@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Icon } from '../../src/components/Icon';
 import { net } from '../../src/net';
 import { DEFAULT_POLICY, MIN_USER_BUDGET } from '../../src/net/defaults';
 import type { LogEntry } from '../../src/net/log';
@@ -13,7 +14,7 @@ import { favourites } from '../../src/store/favourites';
 import { settings } from '../../src/store/settings';
 import { resetTaste } from '../../src/store/taste';
 import { resetStats } from '../../src/store/stats';
-import { c, pad, radius } from '../../src/theme';
+import { c, pad, radius, type } from '../../src/theme';
 import { locale, useT } from '../../src/i18n';
 
 export default function Settings() {
@@ -142,12 +143,12 @@ export default function Settings() {
             <Text style={s.hint}>{t('set.budgetHint', { max: DEFAULT_POLICY.dailyBudget, min: MIN_USER_BUDGET })}</Text>
           </View>
           <View style={s.stepper}>
-            <Pressable onPress={() => setBudget(budget - 20)} hitSlop={8}>
-              <Text style={s.step}>−</Text>
+            <Pressable style={s.step} onPress={() => setBudget(budget - 20)} hitSlop={6}>
+              <Icon name="minus" size={14} weight="bold" />
             </Pressable>
             <Text style={s.value}>{budget}</Text>
-            <Pressable onPress={() => setBudget(budget + 20)} hitSlop={8}>
-              <Text style={s.step}>+</Text>
+            <Pressable style={s.step} onPress={() => setBudget(budget + 20)} hitSlop={6}>
+              <Icon name="plus" size={14} weight="bold" />
             </Pressable>
           </View>
         </View>
@@ -208,7 +209,10 @@ export default function Settings() {
       <View style={s.card}>
         <Pressable style={s.row} onPress={() => router.push('/favourites')}>
           <Text style={s.label}>{t('set.favourites')}</Text>
-          <Text style={s.hint}>{favCount ? `${t('fav.count', { n: favCount })}  ›` : '›'}</Text>
+          <View style={s.trailing}>
+            {favCount ? <Text style={type.sub}>{t('fav.count', { n: favCount })}</Text> : null}
+            <Icon name="chevron" size={13} color={c.muted} weight="semibold" />
+          </View>
         </Pressable>
         <Pressable style={[s.row, s.sep]} onPress={askResetTaste}>
           <View style={{ flex: 1 }}>
@@ -275,7 +279,7 @@ export default function Settings() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   card: {
     backgroundColor: c.surface,
     borderRadius: radius,
@@ -285,11 +289,12 @@ const s = StyleSheet.create({
   sep: { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth },
   label: { color: c.text, fontSize: 15 },
   hint: { color: c.muted, fontSize: 12, marginTop: 2 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  step: { color: c.text, fontSize: 22, width: 20, textAlign: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  step: { width: 32, height: 32, borderRadius: 16, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   value: { color: c.text, fontSize: 15, minWidth: 36, textAlign: 'center', fontVariant: ['tabular-nums'] },
   danger: { color: c.danger, fontSize: 15 },
-  segment: { flexDirection: 'row', borderRadius: 8, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  segment: { flexDirection: 'row', borderRadius: 10, backgroundColor: c.raised, overflow: 'hidden' },
   segItem: { paddingHorizontal: 14, paddingVertical: 6 },
   segOn: { backgroundColor: c.text },
   segText: { color: c.muted, fontSize: 14 },

@@ -133,7 +133,7 @@ export default function Browse() {
                 <Text style={s.pickedText} numberOfLines={1}>
                   # {tag.label}
                 </Text>
-                <Text style={s.pickedX}>×</Text>
+                <Icon name="close" size={10} color={c.bg} weight="bold" />
               </Pressable>
             ))}
             <Pressable onPress={search} style={s.go} hitSlop={6}>
@@ -204,7 +204,7 @@ export default function Browse() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   searchRow: { paddingHorizontal: pad, paddingTop: 8, paddingBottom: 6 },
   searchIcon: { position: 'absolute', left: pad + 13, top: 8, height: 44, justifyContent: 'center', zIndex: 1 },
   input: {
@@ -229,16 +229,13 @@ const s = StyleSheet.create({
     maxWidth: '100%',
   },
   pickedText: { color: c.bg, fontSize: 12, fontWeight: '600', flexShrink: 1 },
-  pickedX: { color: c.bg, fontSize: 14, fontWeight: '700' },
-  go: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth },
+  go: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: c.raised },
   goText: { color: c.text, fontSize: 12, fontWeight: '600' },
   clear: { color: c.muted, fontSize: 12, paddingHorizontal: 4 },
   suggest: {
     marginTop: 6,
     borderRadius: radius,
     backgroundColor: c.surface,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   suggestRow: {
@@ -246,9 +243,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomColor: c.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 11,
   },
   suggestHash: { color: c.faint, fontSize: 14 },
   suggestText: { color: c.text, fontSize: 14, flex: 1 },

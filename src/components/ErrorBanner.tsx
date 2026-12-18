@@ -111,8 +111,6 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: c.raised,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius,
     padding: 12,
   },

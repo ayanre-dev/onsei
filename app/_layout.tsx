@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullTitleHost } from '../src/components/FullTitle';
+import { GlowScreen } from '../src/components/Glow';
 import { MiniPlayer } from '../src/components/MiniPlayer';
 import { usePlayer } from '../src/player/state';
 import { net } from '../src/net';
@@ -18,7 +19,7 @@ import { loadTaste } from '../src/store/taste';
 import { loadStats } from '../src/store/stats';
 import { loadHome } from '../src/store/home';
 import { forgetAdMediaLinks, learnFromSavedPages, purgeOldSavedPages } from '../src/store/catalog';
-import { c } from '../src/theme';
+import { c, radius } from '../src/theme';
 import { useT } from '../src/i18n';
 
 /**
@@ -35,7 +36,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       </Text>
       <Pressable
         onPress={() => void retry()}
-        style={{ backgroundColor: c.raised, borderRadius: 10, height: 46, alignItems: 'center', justifyContent: 'center' }}
+        style={{ backgroundColor: c.raised, borderRadius: radius, height: 46, alignItems: 'center', justifyContent: 'center' }}
       >
         <Text style={{ color: c.text, fontSize: 15 }}>{t('crash.retry')}</Text>
       </Pressable>
@@ -57,7 +58,7 @@ function WithMiniPlayer({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const hasTrack = usePlayer((s) => s.itemId != null);
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>{children}</View>
       {hasTrack ? (
         <View style={{ paddingTop: 4, paddingHorizontal: 8, paddingBottom: Math.max(8, insets.bottom) }}>
@@ -107,13 +108,20 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: c.bg },
+          headerStyle: { backgroundColor: c.glow },
           headerTintColor: c.text,
           headerTitleStyle: { color: c.text },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: c.bg },
         }}
-        screenLayout={({ route, children }) => (MINI_ON.has(route.name) ? <WithMiniPlayer>{children}</WithMiniPlayer> : children)}
+        screenLayout={({ route, children }) =>
+          // The tabs draw their own glow, one per tab.
+          route.name === '(tabs)' ? (
+            children
+          ) : (
+            <GlowScreen>{MINI_ON.has(route.name) ? <WithMiniPlayer>{children}</WithMiniPlayer> : children}</GlowScreen>
+          )
+        }
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
         <Stack.Screen name="item" options={{ title: '' }} />
@@ -121,7 +129,18 @@ export default function RootLayout() {
         <Stack.Screen name="favourites" options={{ title: t('fav.title') }} />
         <Stack.Screen name="playlist" options={{ title: '' }} />
         <Stack.Screen name="stats" options={{ title: '' }} />
-        <Stack.Screen name="player/[id]" options={{ title: '' }} />
+        {/* Slides up and is dragged down to close. Only from the cover's area, so the scrubber and
+            buttons below keep their touches. Not a native modal: pop-ups and sheets open from the root. */}
+        <Stack.Screen
+          name="player/[id]"
+          options={{
+            title: '',
+            animation: 'slide_from_bottom',
+            gestureDirection: 'vertical',
+            gestureResponseDistance: { bottom: 400 },
+            headerBackVisible: false,
+          }}
+        />
       </Stack>
       <FullTitleHost />
       {/* One in-app browser for the whole app: hidden unless a Cloudflare check is showing. */}

@@ -73,6 +73,6 @@ const s = StyleSheet.create({
   text: { color: c.accent, fontSize: 14, lineHeight: 21 },
   heading: { color: c.text, fontSize: 15, fontWeight: '600', marginTop: 6 },
   image: { width: '100%', borderRadius: radius },
-  more: { marginTop: 10, height: 40, borderRadius: radius, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+  more: { marginTop: 10, height: 44, borderRadius: radius, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
   moreText: { color: c.text, fontSize: 14 },
 });

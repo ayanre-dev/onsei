@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../store/createStore';
 import { library, setItemInPlaylist } from '../store/library';
 import type { Playlist } from '../store/playlists';
-import { c, pad } from '../theme';
+import { c, pad, sheet, type } from '../theme';
 import { useT } from '../i18n';
 import { tap } from '../haptics';
 
@@ -21,8 +21,8 @@ export function PlaylistSheet({ itemId, onClose }: { itemId: string | null; onCl
   const t = useT();
   return (
     <Modal visible={itemId != null} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel={t('done')} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]}>
+      <Pressable style={sheet.backdrop} onPress={onClose} accessibilityLabel={t('done')} />
+      <View style={[sheet.panel, s.sheet, { paddingBottom: insets.bottom + 12 }]}>
         <View style={s.header}>
           <Text style={s.heading}>{t('pl.saveTo')}</Text>
           <Pressable onPress={onClose} hitSlop={10}>
@@ -59,20 +59,14 @@ export function PlaylistSheet({ itemId, onClose }: { itemId: string | null; onCl
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: {
-    backgroundColor: c.surface,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    paddingTop: 8,
-  },
+  sheet: { paddingTop: 8 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: pad, paddingVertical: 12 },
-  heading: { color: c.text, fontSize: 17, fontWeight: '600' },
+  heading: type.section,
   done: { color: c.accent, fontSize: 15, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: pad, paddingVertical: 14 },
   // Empty square; filled with the text colour when the work is in the playlist. No tick mark.
   box: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: c.muted },
   boxOn: { backgroundColor: c.text, borderColor: c.text },
-  name: { color: c.text, fontSize: 16, flex: 1 },
+  name: { ...type.body, flex: 1 },
   hint: { color: c.faint, fontSize: 12, paddingHorizontal: pad, paddingTop: 10 },
 });

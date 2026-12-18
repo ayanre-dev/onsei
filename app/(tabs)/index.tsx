@@ -18,6 +18,7 @@ import { listenProgress } from '../../src/player/sleepMath';
 import { useStore } from '../../src/store/createStore';
 import { NEW_MIX_AFTER_MS, continueItem, home, newMix, topUpMix } from '../../src/store/home';
 import type { HomePick, PickKind } from '../../src/store/homeMath';
+import { favourites } from '../../src/store/favourites';
 import { library } from '../../src/store/library';
 import { LATER_ID, RECENT_ID, itemsOf } from '../../src/store/playlists';
 import { settings } from '../../src/store/settings';
@@ -78,6 +79,8 @@ export default function Home() {
     () => itemsOf(playlists.find((p) => p.id === LATER_ID)?.itemIds ?? [], items).slice(0, ROW_MAX),
     [playlists, items],
   );
+  const favList = useStore(favourites, (s) => s.list);
+  const cvs = useMemo(() => favList.filter((f) => f.kind === 'cv').sort((a, b) => b.addedAt - a.addedAt), [favList]);
   const next = continueItem(items, recentIds, positions);
 
   return (
@@ -104,6 +107,25 @@ export default function Home() {
         </Section>
       ) : null}
 
+      {cvs.length ? (
+        <Section title={t('home.cvs')} onMore={() => router.push('/favourites')}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.cvRow}>
+            {cvs.map((f) => (
+              <Pressable
+                key={f.key}
+                style={({ pressed }) => [s.cv, pressed && { backgroundColor: c.border }]}
+                // One list page, like tapping the name on a work's page.
+                onPress={() => router.push({ pathname: '/list', params: { url: f.url, title: f.label } })}
+              >
+                <Text style={[type.body, { fontWeight: '600' }]} numberOfLines={1}>
+                  {f.label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </Section>
+      ) : null}
+
       {recent.length ? (
         <Section title={t('pl.recent')} onMore={() => openList(RECENT_ID)}>
           <ItemStrip items={recent} />
@@ -116,7 +138,7 @@ export default function Home() {
         </Section>
       ) : null}
 
-      {!next && !picks.length && !recent.length && !later.length ? (
+      {!next && !cvs.length && !picks.length && !recent.length && !later.length ? (
         <View style={s.empty}>
           <Text style={s.emptyText}>{t('home.empty')}</Text>
           <Pressable style={s.emptyBtn} onPress={() => router.navigate('/browse')}>
@@ -250,7 +272,7 @@ function ItemStrip({ items }: { items: Item[] }) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   tabular: { fontVariant: ['tabular-nums'] },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: pad, marginBottom: 12, alignSelf: 'flex-start' },
   cont: {
@@ -272,6 +294,8 @@ const s = StyleSheet.create({
   pickText: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, height: 88, justifyContent: 'flex-start', gap: 4 },
   pickTitle: { color: c.text, fontSize: 16, fontWeight: '600', lineHeight: 21 },
   pickTitleBig: { color: c.text, fontSize: 20, fontWeight: '700', lineHeight: 27 },
+  cvRow: { paddingHorizontal: pad, gap: 8 },
+  cv: { height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: c.raised, justifyContent: 'center', maxWidth: 220 },
   small: { width: SMALL_W, marginRight: GAP },
   smallThumb: { width: SMALL_W, aspectRatio: THUMB_ASPECT, borderRadius: coverRadius },
   empty: { alignItems: 'center', paddingHorizontal: pad * 2, paddingTop: 96, gap: 20 },

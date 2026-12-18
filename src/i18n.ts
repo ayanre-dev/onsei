@@ -167,6 +167,7 @@ const S = {
   'home.saved': ['Saved, not finished yet', '保存したまま'],
   'home.again': ['Listen again', 'もう一度聴く'],
   'home.opened': ['You looked at this before', '前に見た作品'],
+  'home.cvs': ['Your voice actors', 'お気に入りの声優'],
   'home.empty': ['Works you play and save show up here.', '再生した作品や保存した作品がここに表示されます。'],
   'home.toBrowse': ['Find something', '作品を探す'],
 
@@ -281,6 +282,8 @@ const S = {
 
   // Player and mini player
   'player.title': ['Now playing', '再生中'],
+  'player.more': ['More', 'その他'],
+  'player.openWork': ['Open the work’s page', '作品ページを開く'],
   'player.tracks': ['Tracks', 'トラック'],
   'item.allTracks': ['Show all {n} tracks', '{n}トラックをすべて表示'],
   'mini.stopped': ['Playback stopped. Tap to retry', '再生が停止しました。タップで再試行'],

@@ -190,7 +190,7 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: pad,
     paddingBottom: 10,
-    backgroundColor: c.surface,
+    backgroundColor: c.sheet,
     borderBottomColor: c.border,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },

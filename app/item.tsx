@@ -311,7 +311,7 @@ function FavStar({ kind, link }: { kind: FavKind; link: CatalogLink }) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   head: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
   thumb: { width: 152, borderRadius: coverRadius },
   kicker: { color: c.muted, fontSize: 12, marginBottom: 6, fontVariant: ['tabular-nums'] },
@@ -330,7 +330,7 @@ const s = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 14,
     backgroundColor: c.raised,
-    borderColor: c.raised,
+    borderColor: 'transparent',
     borderWidth: 1,
     maxWidth: '100%',
   },
@@ -365,7 +365,7 @@ const s = StyleSheet.create({
   },
   secondaryText: { color: c.text, fontSize: 15 },
   disabled: { opacity: 0.4 },
-  section: { ...type.title, fontSize: 18, marginTop: 32, marginBottom: 8 },
+  section: { ...type.section, marginTop: 32, marginBottom: 8 },
   tracks: { marginHorizontal: -8 },
   allTracks: { height: 44, justifyContent: 'center', paddingHorizontal: 8 },
   allTracksText: { color: c.accent, fontSize: 14, fontWeight: '600' },

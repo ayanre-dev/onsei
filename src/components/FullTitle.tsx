@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
-import { c, pad, radius } from '../theme';
+import { c, pad, type } from '../theme';
 import { useT } from '../i18n';
 import { press } from '../haptics';
 
@@ -51,8 +51,8 @@ export function FullTitleHost() {
 
 const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: pad * 1.5 },
-  card: { backgroundColor: c.surface, borderRadius: radius, padding: pad, gap: 14 },
-  text: { color: c.text, fontSize: 17, lineHeight: 24 },
-  button: { alignSelf: 'flex-end', paddingHorizontal: 16, height: 36, justifyContent: 'center', borderRadius: 18, borderColor: c.border, borderWidth: 1 },
+  card: { backgroundColor: c.sheet, borderRadius: 22, padding: 20, gap: 14 },
+  text: { ...type.body, lineHeight: 23 },
+  button: { alignSelf: 'flex-end', paddingHorizontal: 16, height: 38, justifyContent: 'center', borderRadius: 19, backgroundColor: c.raised },
   buttonText: { color: c.text, fontSize: 14, fontWeight: '600' },
 });

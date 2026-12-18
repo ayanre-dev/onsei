@@ -1,7 +1,7 @@
-// The full player (D76): the cover, what is playing, the scrubber, one row of controls, and a row
-// for sleep timer / save / tracks. The track list opens as a sheet.
+// The full player (D76, D77): slides up from the bottom. Cover, then save / title / "…", the
+// scrubber and one row of controls. The track list (top right) and "…" open as sheets.
 
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +11,9 @@ import { ErrorBanner } from '../../src/components/ErrorBanner';
 import { Icon, type IconName } from '../../src/components/Icon';
 import { PlaylistSheet } from '../../src/components/PlaylistSheet';
 import { Scrubber } from '../../src/components/Scrubber';
-import { SleepButton } from '../../src/components/SleepButton';
+import { PlayerMenu, sleepLabel } from '../../src/components/PlayerMenu';
+import { useSleep } from '../../src/player/sleep';
+import { isCatalogPage } from '../../src/store/catalog';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../../src/components/Thumb';
 import { showFullTitle } from '../../src/components/FullTitle';
 import { tap } from '../../src/haptics';
@@ -21,11 +23,11 @@ import { currentChapterIndex, jump, nextChapter, previousChapter } from '../../s
 import { usePlayer } from '../../src/player/state';
 import { getItem, hostLabel, library } from '../../src/store/library';
 import { useStore } from '../../src/store/createStore';
-import { c, pad, radius, type } from '../../src/theme';
+import { c, pad, radius, sheet, type } from '../../src/theme';
 import { useT } from '../../src/i18n';
 
 /** Everything on the screen except the cover, so the cover takes what is left. */
-const REST_HEIGHT = 440;
+const REST_HEIGHT = 420;
 const BANNER_HEIGHT = 110;
 
 export default function PlayerScreen() {
@@ -42,6 +44,8 @@ export default function PlayerScreen() {
   const [aspect, setAspect] = useState(THUMB_ASPECT);
   const [tracksOpen, setTracksOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const sleep = sleepLabel(useSleep());
 
   // Opening the screen loads the item once. It never reloads on its own.
   useEffect(() => {
@@ -62,6 +66,7 @@ export default function PlayerScreen() {
   const position = isCurrent ? p.position : 0;
   const duration = isCurrent && p.duration > 0 ? p.duration : item.duration;
   const several = chapters.length > 1;
+  const track = currentChapterIndex(chapters, position);
   const banner = isCurrent && (p.error || p.waitingUntil);
 
   // As wide as the screen allows, smaller on short phones: the controls always fit.
@@ -70,7 +75,13 @@ export default function PlayerScreen() {
 
   return (
     <View style={[s.screen, { paddingBottom: insets.bottom + 8 }]}>
-      <Stack.Screen options={{ title: t('player.title') }} />
+      <Stack.Screen
+        options={{
+          title: t('player.title'),
+          headerLeft: () => <Btn icon="down" size={20} label={t('close')} onPress={() => router.back()} />,
+          headerRight: several ? () => <Btn icon="tracks" size={20} label={t('player.tracks')} onPress={() => setTracksOpen(true)} /> : undefined,
+        }}
+      />
 
       <View style={s.coverBox}>
         <Thumb
@@ -82,12 +93,21 @@ export default function PlayerScreen() {
       </View>
 
       <View style={s.names}>
-        <Text style={s.title} numberOfLines={2} onLongPress={() => showFullTitle(item.title)}>
-          {item.title}
-        </Text>
-        <Text style={s.artist} numberOfLines={1}>
-          {item.artist ?? hostLabel(item.url)}
-        </Text>
+        <Btn icon={inPlaylist ? 'saved' : 'save'} size={22} label={t('pl.saveTo')} onPress={() => setSaveOpen(true)} />
+        <View style={s.nameText}>
+          <Text style={s.title} numberOfLines={2} onLongPress={() => showFullTitle(item.title)}>
+            {item.title}
+          </Text>
+          <Text style={s.artist} numberOfLines={1}>
+            {item.artist ?? hostLabel(item.url)}
+          </Text>
+          {several ? (
+            <Text style={s.track} numberOfLines={1} onPress={() => setTracksOpen(true)}>
+              {track + 1}/{chapters.length} · {chapters[track].title}
+            </Text>
+          ) : null}
+        </View>
+        <Btn icon="more" size={22} label={t('player.more')} onPress={() => setMenuOpen(true)} />
       </View>
 
       {banner ? (
@@ -118,29 +138,27 @@ export default function PlayerScreen() {
         <Btn icon="next" size={26} label={t('mini.next')} onPress={nextChapter} disabled={!isCurrent} />
       </View>
 
-      <View style={s.tools}>
-        <SleepButton hasChapters={isCurrent && several} disabled={!isCurrent || !!p.error} />
-        <Btn icon={inPlaylist ? 'saved' : 'save'} size={21} label={t('pl.saveTo')} onPress={() => setSaveOpen(true)} />
-        <Pressable
-          style={[s.tracksBtn, !several && { opacity: 0.3 }]}
-          onPress={() => setTracksOpen(true)}
-          disabled={!several}
-          hitSlop={8}
-          accessibilityLabel={t('player.tracks')}
-        >
-          {several ? (
-            <Text style={s.trackCount}>
-              {currentChapterIndex(chapters, position) + 1}/{chapters.length}
-            </Text>
-          ) : null}
-          <Icon name="tracks" size={21} />
-        </Pressable>
-      </View>
+      {/* Always the same height, so setting a timer doesn't move the controls. */}
+      <Pressable style={s.sleep} onPress={() => setMenuOpen(true)} disabled={!sleep}>
+        {sleep ? (
+          <>
+            <Icon name="sleepOn" size={13} color={c.muted} />
+            <Text style={[type.sub, { fontVariant: ['tabular-nums'] }]}>{sleep}</Text>
+          </>
+        ) : null}
+      </Pressable>
 
+      <PlayerMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        hasChapters={isCurrent && several}
+        canSleep={isCurrent && !p.error}
+        onOpenWork={isCatalogPage(item.url) ? () => router.push({ pathname: '/item', params: { url: item.url } }) : undefined}
+      />
       <PlaylistSheet itemId={saveOpen ? item.id : null} onClose={() => setSaveOpen(false)} />
       <Modal visible={tracksOpen} transparent animationType="slide" onRequestClose={() => setTracksOpen(false)}>
-        <Pressable style={s.backdrop} onPress={() => setTracksOpen(false)} accessibilityLabel={t('close')} />
-        <View style={[s.sheet, { height: height * 0.65, paddingBottom: insets.bottom }]}>
+        <Pressable style={sheet.backdrop} onPress={() => setTracksOpen(false)} accessibilityLabel={t('close')} />
+        <View style={[sheet.panel, { height: height * 0.65, paddingBottom: insets.bottom }]}>
           <View style={s.sheetHead}>
             <Text style={type.title}>{t('player.tracks')}</Text>
             <Pressable onPress={() => setTracksOpen(false)} hitSlop={12}>
@@ -171,19 +189,17 @@ function Btn({ icon, size, label, onPress, disabled }: { icon: IconName; size: n
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg, paddingHorizontal: pad },
+  screen: { flex: 1, paddingHorizontal: pad },
   coverBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  names: { alignItems: 'center', paddingVertical: 20, paddingHorizontal: 8 },
+  names: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 20 },
+  nameText: { flex: 1, alignItems: 'center' },
   title: { ...type.title, lineHeight: 27, textAlign: 'center' },
   artist: { color: c.muted, fontSize: 15, marginTop: 6, textAlign: 'center' },
+  track: { ...type.sub, marginTop: 6, textAlign: 'center', fontVariant: ['tabular-nums'] },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingHorizontal: 4 },
   btn: { minWidth: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   play: { width: 72, height: 72, borderRadius: 36, backgroundColor: c.text, alignItems: 'center', justifyContent: 'center' },
-  tools: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, minHeight: 44 },
-  tracksBtn: { minWidth: 72, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
-  trackCount: { color: c.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { backgroundColor: c.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden' },
+  sleep: { height: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: pad, paddingTop: 18, paddingBottom: 10 },
   done: { color: c.accent, fontSize: 15, fontWeight: '600' },
 });

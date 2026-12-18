@@ -10,7 +10,7 @@ import { useStore } from '../src/store/createStore';
 import { isCatalogPage } from '../src/store/catalog';
 import { stats } from '../src/store/stats';
 import { type Totals, fmtDuration, lastDays, summary, topTraits, topWorks } from '../src/store/statsMath';
-import { c, pad, radius } from '../src/theme';
+import { c, pad, radius, type } from '../src/theme';
 import { getLang, locale, useT } from '../src/i18n';
 
 const CHART_HEIGHT = 120;
@@ -108,7 +108,7 @@ export default function StatsScreen() {
         {topWorks(state, 10).map((w, i) => {
           const open = () => (isCatalogPage(w.url) ? router.push({ pathname: '/item', params: { url: w.url } }) : undefined);
           return (
-            <Pressable key={w.url} style={[s.workRow, i > 0 && s.sep]} onPress={open} onLongPress={() => showFullTitle(w.title)}>
+            <Pressable key={w.url} style={s.workRow} onPress={open} onLongPress={() => showFullTitle(w.title)}>
               <Text style={s.rank}>{i + 1}</Text>
               <Thumb uri={w.thumb} title={w.title || '?'} style={s.thumb} onPress={open} />
               <Text style={s.workTitle} numberOfLines={2}>
@@ -153,29 +153,28 @@ function TopList({ title, rows, dur, empty }: { title: string; rows: Totals[]; d
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: { flexBasis: '47%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius, padding: 14, gap: 4 },
   tileLabel: { color: c.muted, fontSize: 12 },
-  tileValue: { color: c.text, fontSize: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  tileValue: { ...type.title, fontVariant: ['tabular-nums'] },
   card: { backgroundColor: c.surface, borderRadius: radius, padding: 14, gap: 10 },
   rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   chartValue: { color: c.muted, fontSize: 13, flex: 1 },
-  chip: { paddingHorizontal: 12, height: 28, borderRadius: 14, borderColor: c.border, borderWidth: 1, justifyContent: 'center' },
-  chipOn: { backgroundColor: c.text, borderColor: c.text },
+  chip: { paddingHorizontal: 12, height: 28, borderRadius: 14, backgroundColor: c.raised, justifyContent: 'center' },
+  chipOn: { backgroundColor: c.text },
   chipText: { color: c.text, fontSize: 12, fontWeight: '600' },
   chart: { height: CHART_HEIGHT, flexDirection: 'row', alignItems: 'flex-end', borderBottomColor: c.border, borderBottomWidth: StyleSheet.hairlineWidth },
   barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end', paddingHorizontal: 1 },
   bar: { borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   axisText: { color: c.faint, fontSize: 11 },
-  section: { color: c.text, fontSize: 15, fontWeight: '600' },
+  section: type.section,
   body: { color: c.muted, fontSize: 14 },
   empty: { color: c.faint, fontSize: 13 },
   workRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10 },
-  sep: { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth },
   rank: { color: c.faint, width: 18, fontVariant: ['tabular-nums'] },
-  thumb: { width: 56, height: 42, borderRadius: 6 },
+  thumb: { width: 72, height: 54, borderRadius: 10 },
   workTitle: { color: c.text, fontSize: 14, flex: 1 },
   time: { color: c.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
   traitRow: { gap: 6 },

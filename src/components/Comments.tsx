@@ -61,7 +61,7 @@ export function Comments({ initial }: { initial: CatalogComments }) {
   return (
     <View>
       {items.map((cm) => (
-        <View key={cm.id} style={[s.comment, { marginLeft: Math.min(cm.depth - 1, 3) * 16 }, cm.depth > 1 && s.reply]}>
+        <View key={cm.id} style={[s.comment, { marginLeft: Math.min(cm.depth - 1, 3) * 16 }]}>
           <View style={s.head}>
             <Text style={s.author} numberOfLines={1}>
               {cm.author}
@@ -90,8 +90,7 @@ export function Comments({ initial }: { initial: CatalogComments }) {
 }
 
 const s = StyleSheet.create({
-  comment: { paddingVertical: 10, borderBottomColor: c.border, borderBottomWidth: StyleSheet.hairlineWidth },
-  reply: { borderLeftColor: c.border, borderLeftWidth: 2, paddingLeft: 10 },
+  comment: { backgroundColor: c.surface, borderRadius: radius, padding: 12, marginBottom: 8 },
   head: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 4 },
   author: { color: c.text, fontWeight: '600', fontSize: 13, flexShrink: 1 },
   date: { color: c.faint, fontSize: 12 },

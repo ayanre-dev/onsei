@@ -3,9 +3,10 @@
 
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Icon } from '../src/components/Icon';
 import { useStore } from '../src/store/createStore';
 import { type FavKind, type Favourite, favourites, removeFavourite } from '../src/store/favourites';
-import { c, pad, radius } from '../src/theme';
+import { c, pad, radius, type } from '../src/theme';
 import { useT } from '../src/i18n';
 
 const SECTIONS: { kind: FavKind; title: 'fav.cv' | 'fav.circle' | 'fav.tag' }[] = [
@@ -39,7 +40,7 @@ export default function FavouritesScreen() {
                       </Text>
                     </Pressable>
                     <Pressable onPress={() => removeFavourite(f)} hitSlop={10} accessibilityLabel={t('item.favRemove')}>
-                      <Text style={s.star}>★</Text>
+                      <Icon name="starOn" size={17} />
                     </Pressable>
                   </View>
                 ))
@@ -53,13 +54,12 @@ export default function FavouritesScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   hint: { color: c.faint, fontSize: 12, lineHeight: 17 },
-  section: { color: c.muted, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1, marginTop: 24, marginBottom: 6 },
-  card: { backgroundColor: c.surface, borderRadius: radius, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth },
+  section: { ...type.section, marginTop: 28, marginBottom: 10 },
+  card: { backgroundColor: c.surface, borderRadius: radius },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
   sep: { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth },
-  label: { color: c.text, fontSize: 15 },
-  star: { color: c.text, fontSize: 18 },
+  label: type.body,
   none: { color: c.faint, fontSize: 13, padding: 14 },
 });

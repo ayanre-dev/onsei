@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { browseTabPressed, homeTabPressed } from '../../src/components/browseTab';
+import { GlowScreen } from '../../src/components/Glow';
 import { Icon, type IconName } from '../../src/components/Icon';
 import { MINI_PLAYER_SPACE, MiniPlayer } from '../../src/components/MiniPlayer';
 import { usePlayer } from '../../src/player/state';
@@ -29,8 +30,9 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Tabs
+        screenLayout={({ children }) => <GlowScreen>{children}</GlowScreen>}
         screenOptions={{
-          headerStyle: { backgroundColor: c.bg },
+          headerStyle: { backgroundColor: c.glow },
           headerTintColor: c.text,
           headerTitleStyle: type.screen,
           headerTitleAlign: 'left',

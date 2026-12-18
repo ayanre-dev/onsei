@@ -14,7 +14,7 @@ import { useStore } from '../../src/store/createStore';
 import { addPlaylist, library, removePlaylist, renamePlaylistById } from '../../src/store/library';
 import { type Playlist, coverOf } from '../../src/store/playlists';
 import type { Item } from '../../src/types';
-import { c, pad, radius } from '../../src/theme';
+import { c, pad, radius, type } from '../../src/theme';
 import { getLang, useT } from '../../src/i18n';
 import { press } from '../../src/haptics';
 import { stats } from '../../src/store/stats';
@@ -160,7 +160,7 @@ export default function Library() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
+  screen: { flex: 1 },
   statsStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -171,7 +171,7 @@ const s = StyleSheet.create({
     backgroundColor: c.surface,
     borderRadius: radius,
   },
-  statsTitle: { color: c.text, fontSize: 15, fontWeight: '600' },
+  statsTitle: { ...type.body, fontWeight: '600' },
   statsLine: { color: c.muted, fontSize: 13, marginTop: 2 },
   newBtn: {
     margin: 6,
