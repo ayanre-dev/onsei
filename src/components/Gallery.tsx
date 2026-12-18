@@ -102,7 +102,7 @@ const s = StyleSheet.create({
   top: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: pad },
   count: { color: c.accent, fontSize: 14 },
   close: { paddingVertical: 6 },
-  closeText: { color: c.text, fontSize: 16, fontWeight: '600' },
+  closeText: { color: c.text, fontSize: 15, fontWeight: '600' },
   page: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   hint: { color: c.faint, fontSize: 12, textAlign: 'center', paddingVertical: 16 },
 });

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 /** Minimal persisted store: get / set / subscribe, plus a React hook. */
 export function createStore<T extends object>(key: string, initial: T) {
   let state = initial;
+  let readOnly = false;
   const listeners = new Set<() => void>();
 
   const store = {
@@ -12,14 +13,25 @@ export function createStore<T extends object>(key: string, initial: T) {
       const p = typeof patch === 'function' ? patch(state) : patch;
       state = { ...state, ...p };
       listeners.forEach((l) => l());
-      AsyncStorage.setItem(key, JSON.stringify(state)).catch(() => {});
+      if (!readOnly) AsyncStorage.setItem(key, JSON.stringify(state)).catch(() => {});
     },
     async load() {
+      let raw: string | null = null;
       try {
-        const raw = await AsyncStorage.getItem(key);
-        if (raw) state = { ...initial, ...JSON.parse(raw) };
-      } catch {
-        // keep defaults
+        // One more try: a read that fails once must not cost the saved data.
+        raw = await AsyncStorage.getItem(key).catch(() => AsyncStorage.getItem(key));
+      } catch (e) {
+        // What is stored couldn't be read but may be fine: never write over it in this run.
+        console.warn('store read', key, e);
+        readOnly = true;
+      }
+      if (raw) {
+        try {
+          state = { ...initial, ...JSON.parse(raw) };
+        } catch {
+          // Unreadable text: start from the defaults, but keep a copy of what was there.
+          await AsyncStorage.setItem(`${key}:damaged`, raw).catch(() => {});
+        }
       }
       listeners.forEach((l) => l());
     },

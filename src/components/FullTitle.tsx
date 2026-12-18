@@ -1,7 +1,8 @@
 // Long-press a title anywhere it is cut short → this shows the whole name (selectable, so it can
-// be copied). One popup for the whole app, mounted in the root layout. No requests.
+// be copied). Mounted in the root layout, and again inside any sheet that has long titles: iOS can't
+// show a popup over a sheet unless the popup belongs to that sheet. Only the newest host shows it.
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { c, pad, type } from '../theme';
 import { useT } from '../i18n';
@@ -9,10 +10,13 @@ import { press } from '../haptics';
 
 let current: string | null = null;
 const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
 const set = (v: string | null) => {
   current = v;
-  listeners.forEach((l) => l());
+  notify();
 };
+/** Mounted hosts, oldest first. */
+let hosts: object[] = [];
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => {
@@ -27,7 +31,18 @@ export function showFullTitle(title: string): void {
 }
 
 export function FullTitleHost() {
-  const title = useSyncExternalStore(subscribe, () => current);
+  const [me] = useState(() => ({}));
+  useEffect(() => {
+    hosts = [...hosts, me];
+    notify();
+    return () => {
+      hosts = hosts.filter((h) => h !== me);
+      // A popup left open in a closing sheet must not jump to the screen behind it.
+      current = null;
+      notify();
+    };
+  }, [me]);
+  const title = useSyncExternalStore(subscribe, () => (hosts[hosts.length - 1] === me ? current : null));
   const t = useT();
   const close = () => set(null);
   return (

@@ -235,7 +235,7 @@ export default function Settings() {
             <Text style={s.hint}>{t('set.clearImagesHint')}</Text>
           </View>
         </Pressable>
-        <Pressable style={[s.row, { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth }]} onPress={clearPages}>
+        <Pressable style={[s.row, s.sep]} onPress={clearPages}>
           <View style={{ flex: 1 }}>
             <Text style={s.label}>{t('set.clearPages')}</Text>
             <Text style={s.hint}>{t('set.clearPagesHint')}</Text>

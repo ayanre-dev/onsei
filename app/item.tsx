@@ -101,7 +101,7 @@ export default function ItemScreen() {
   const play = () => {
     if (!item || !url) return;
     const lib = saveCatalogItem(url, item);
-    router.push(`/player/${lib.id}`);
+    router.navigate(`/player/${lib.id}`);
   };
   // Opens the "Save to" sheet; saving the work's details costs no request.
   const add = () => {
@@ -352,7 +352,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  playText: { color: c.bg, fontSize: 16, fontWeight: '600' },
+  playText: { color: c.bg, fontSize: 15, fontWeight: '600' },
   secondary: {
     flex: 1,
     height: 48,

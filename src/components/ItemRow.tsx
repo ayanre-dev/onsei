@@ -15,7 +15,7 @@ import { press } from '../haptics';
 /** Site items open their item screen (description, chapters, comments, Play); direct links have only the player. */
 export function openItem(item: Item): void {
   if (isCatalogPage(item.url)) router.push({ pathname: '/item', params: { url: item.url } });
-  else router.push(`/player/${item.id}`);
+  else router.navigate(`/player/${item.id}`);
 }
 
 export function ItemRow({ item, position, onLongPress }: { item: Item; position?: number; onLongPress?: () => void }) {

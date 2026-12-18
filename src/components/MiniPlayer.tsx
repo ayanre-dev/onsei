@@ -72,7 +72,7 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
 
   const playing = playback.state === State.Playing;
   const buffering = loading || playback.state === State.Buffering || playback.state === State.Loading;
-  const open = () => router.push(`/player/${item.id}`);
+  const open = () => router.navigate(`/player/${item.id}`);
   const toggle = () => {
     if (hasError) return open();
     tap();

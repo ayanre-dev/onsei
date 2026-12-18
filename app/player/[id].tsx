@@ -1,8 +1,8 @@
 // The full player (D76, D77): slides up from the bottom. Cover, then save / title / "…", the
 // scrubber and one row of controls. The track list (top right) and "…" open as sheets.
 
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TrackPlayer, { State, usePlaybackState } from 'react-native-track-player';
@@ -15,7 +15,7 @@ import { PlayerMenu, sleepLabel } from '../../src/components/PlayerMenu';
 import { useSleep } from '../../src/player/sleep';
 import { isCatalogPage } from '../../src/store/catalog';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../../src/components/Thumb';
-import { showFullTitle } from '../../src/components/FullTitle';
+import { FullTitleHost, showFullTitle } from '../../src/components/FullTitle';
 import { tap } from '../../src/haptics';
 import { cancelLoad, playItem } from '../../src/player/loadItem';
 import { resumePlayback } from '../../src/player/streamGuard';
@@ -30,6 +30,9 @@ import { useT } from '../../src/i18n';
 const REST_HEIGHT = 420;
 const BANNER_HEIGHT = 110;
 
+/** Down arrow. Opened straight from a link there is nothing to go back to: Home. */
+const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
 export default function PlayerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = useStore(library, (s) => s.items.find((i) => i.id === id));
@@ -39,6 +42,7 @@ export default function PlayerScreen() {
   const isCurrent = p.itemId === id;
   const playing = isCurrent && playback.state === State.Playing;
   const t = useT();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [aspect, setAspect] = useState(THUMB_ASPECT);
@@ -53,7 +57,34 @@ export default function PlayerScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  if (!item) return <View style={s.screen} />;
+  const several = (isCurrent && p.chapters.length ? p.chapters : (item?.chapters ?? [])).length > 1;
+  // Kept between renders: the position moves every second, and the header must not be rebuilt with it.
+  const header = useMemo(
+    () => ({
+      title: t('player.title'),
+      headerLeft: () => <Btn icon="down" size={20} label={t('close')} onPress={close} />,
+      headerRight: several ? () => <Btn icon="tracks" size={20} label={t('player.tracks')} onPress={() => setTracksOpen(true)} /> : undefined,
+    }),
+    [t, several],
+  );
+
+  // A link to a work that is no longer in the library: still closable.
+  if (!item) {
+    return (
+      <View style={s.screen}>
+        <Stack.Screen options={header} />
+        <Text style={s.missing}>{t('player.missing')}</Text>
+      </View>
+    );
+  }
+
+  /** The work's page: back to it if the player was opened from it, so pages don't pile up. */
+  const openWork = () => {
+    const routes = navigation.getState()?.routes ?? [];
+    const below = routes[routes.length - 2];
+    if (below?.name === 'item' && (below.params as { url?: string } | undefined)?.url === item.url) return close();
+    router.push({ pathname: '/item', params: { url: item.url } });
+  };
 
   const toggle = () => {
     tap();
@@ -65,7 +96,6 @@ export default function PlayerScreen() {
   const chapters = isCurrent && p.chapters.length ? p.chapters : (item.chapters ?? []);
   const position = isCurrent ? p.position : 0;
   const duration = isCurrent && p.duration > 0 ? p.duration : item.duration;
-  const several = chapters.length > 1;
   const track = currentChapterIndex(chapters, position);
   const banner = isCurrent && (p.error || p.waitingUntil);
 
@@ -75,13 +105,7 @@ export default function PlayerScreen() {
 
   return (
     <View style={[s.screen, { paddingBottom: insets.bottom + 8 }]}>
-      <Stack.Screen
-        options={{
-          title: t('player.title'),
-          headerLeft: () => <Btn icon="down" size={20} label={t('close')} onPress={() => router.back()} />,
-          headerRight: several ? () => <Btn icon="tracks" size={20} label={t('player.tracks')} onPress={() => setTracksOpen(true)} /> : undefined,
-        }}
-      />
+      <Stack.Screen options={header} />
 
       <View style={s.coverBox}>
         <Thumb
@@ -153,18 +177,19 @@ export default function PlayerScreen() {
         onClose={() => setMenuOpen(false)}
         hasChapters={isCurrent && several}
         canSleep={isCurrent && !p.error}
-        onOpenWork={isCatalogPage(item.url) ? () => router.push({ pathname: '/item', params: { url: item.url } }) : undefined}
+        onOpenWork={isCatalogPage(item.url) ? openWork : undefined}
       />
       <PlaylistSheet itemId={saveOpen ? item.id : null} onClose={() => setSaveOpen(false)} />
       <Modal visible={tracksOpen} transparent animationType="slide" onRequestClose={() => setTracksOpen(false)}>
         <Pressable style={sheet.backdrop} onPress={() => setTracksOpen(false)} accessibilityLabel={t('close')} />
         <View style={[sheet.panel, { height: height * 0.65, paddingBottom: insets.bottom }]}>
           <View style={s.sheetHead}>
-            <Text style={type.title}>{t('player.tracks')}</Text>
+            <Text style={type.section}>{t('player.tracks')}</Text>
             <Pressable onPress={() => setTracksOpen(false)} hitSlop={12}>
               <Text style={s.done}>{t('done')}</Text>
             </Pressable>
           </View>
+          <FullTitleHost />
           <View style={{ flex: 1 }}>
             <ChapterList chapters={chapters} position={position} duration={duration} disabled={!isCurrent} />
           </View>
@@ -190,6 +215,7 @@ function Btn({ icon, size, label, onPress, disabled }: { icon: IconName; size: n
 
 const s = StyleSheet.create({
   screen: { flex: 1, paddingHorizontal: pad },
+  missing: { ...type.body, color: c.muted, textAlign: 'center', marginTop: 48 },
   coverBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   names: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 20 },
   nameText: { flex: 1, alignItems: 'center' },

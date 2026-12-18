@@ -135,6 +135,7 @@ const S = {
   // Playlists (D61)
   'pl.later': ['Listen later', 'あとで聴く'],
   'pl.recent': ['Recently played', '再生履歴'],
+  'pl.count1': ['1 work', '1作品'],
   'pl.count': ['{n} works', '{n}作品'],
   'pl.new': ['New playlist', '新しいプレイリスト'],
   'pl.newTitle': ['New playlist', '新しいプレイリスト'],
@@ -282,6 +283,7 @@ const S = {
 
   // Player and mini player
   'player.title': ['Now playing', '再生中'],
+  'player.missing': ['This work is no longer in your library.', 'この作品はライブラリにありません。'],
   'player.more': ['More', 'その他'],
   'player.openWork': ['Open the work’s page', '作品ページを開く'],
   'player.tracks': ['Tracks', 'トラック'],

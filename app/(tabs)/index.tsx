@@ -191,7 +191,7 @@ function Continue({ item, position }: { item: Item; position: number }) {
         style={({ pressed }) => [s.contPlay, pressed && { opacity: 0.7 }]}
         onPress={() => {
           tap();
-          router.push(`/player/${item.id}`);
+          router.navigate(`/player/${item.id}`);
         }}
         hitSlop={8}
         accessibilityLabel={t('mini.play')}
@@ -292,7 +292,7 @@ const s = StyleSheet.create({
   pick: { marginRight: GAP, borderRadius: radius + 4, backgroundColor: c.raised, overflow: 'hidden' },
   pickThumb: { width: '100%', aspectRatio: THUMB_ASPECT },
   pickText: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, height: 88, justifyContent: 'flex-start', gap: 4 },
-  pickTitle: { color: c.text, fontSize: 16, fontWeight: '600', lineHeight: 21 },
+  pickTitle: { color: c.text, fontSize: 15, fontWeight: '600', lineHeight: 21 },
   pickTitleBig: { color: c.text, fontSize: 20, fontWeight: '700', lineHeight: 27 },
   cvRow: { paddingHorizontal: pad, gap: 8 },
   cv: { height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: c.raised, justifyContent: 'center', maxWidth: 220 },

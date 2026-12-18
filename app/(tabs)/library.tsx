@@ -141,7 +141,7 @@ export default function Library() {
                   <Text style={cardStyles.cellTitle} numberOfLines={2}>
                     {tile.name}
                   </Text>
-                  <Text style={s.count}>{t('pl.count', { n: tile.count })}</Text>
+                  <Text style={s.count}>{tile.count === 1 ? t('pl.count1') : t('pl.count', { n: tile.count })}</Text>
                 </View>
                 {menu ? (
                   <Pressable onPress={menu} hitSlop={10} accessibilityLabel={t('pl.options')}>

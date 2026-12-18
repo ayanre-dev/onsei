@@ -1,5 +1,6 @@
 import type { Item } from '../types';
 import { createStore } from './createStore';
+import { repairItems, repairPositions } from './libraryMath';
 import {
   type Playlist,
   createPlaylist,
@@ -26,8 +27,9 @@ export const library = createStore('onsei:library', {
 /** Call once after library.load(): moves the old Library list into "Listen later" (first run only). */
 export function ensurePlaylists(): void {
   const s = library.get();
-  const playlists = migratePlaylists(s.items, s.playlists, s.playlistsMigrated);
-  library.set({ playlists, playlistsMigrated: true, recent: Array.isArray(s.recent) ? s.recent : [] });
+  const items = repairItems(s.items);
+  const playlists = migratePlaylists(items, s.playlists, s.playlistsMigrated);
+  library.set({ items, positions: repairPositions(s.positions), playlists, playlistsMigrated: true, recent: Array.isArray(s.recent) ? s.recent : [] });
 }
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
