@@ -198,7 +198,7 @@ export default function Browse() {
         </ScrollView>
       </View>
 
-      <ListingView state={state} />
+      <ListingView state={state} inTabs />
     </View>
   );
 }

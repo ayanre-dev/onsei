@@ -1,6 +1,7 @@
-import type React from 'react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
 import { guardedSeek } from '../player/seek';
 import { c } from '../theme';
 
@@ -28,25 +29,26 @@ export function Scrubber({
   marks?: number[];
 }) {
   const [drag, setDrag] = useState<number | null>(null);
-  const width = useRef(1);
-  const left = useRef(0);
-  const box = useRef<React.ComponentRef<typeof View>>(null);
+  const width = useSharedValue(1);
+  const last = useSharedValue(0);
   const enabled = duration > 0;
 
-  // Refs are only read inside touch handlers, never during render.
-  const toSec = (pageX: number) =>
-    Math.max(0, Math.min(1, (pageX - left.current) / width.current)) * duration;
-  const touch = {
-    onStartShouldSetResponder: () => enabled,
-    onMoveShouldSetResponder: () => enabled,
-    onResponderGrant: (e: { nativeEvent: { pageX: number } }) => setDrag(toSec(e.nativeEvent.pageX)),
-    onResponderMove: (e: { nativeEvent: { pageX: number } }) => setDrag(toSec(e.nativeEvent.pageX)),
-    onResponderRelease: (e: { nativeEvent: { pageX: number } }) => {
-      guardedSeek(toSec(e.nativeEvent.pageX));
-      setDrag(null);
-    },
-    onResponderTerminate: () => setDrag(null),
+  const move = (x: number) => {
+    const sec = Math.max(0, Math.min(1, x / width.get())) * duration;
+    last.set(sec);
+    setDrag(sec);
   };
+  // Distance 0: the bar takes the finger at once, before the player panel's own swipe can.
+  const pan = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(enabled)
+    .minDistance(0)
+    .onBegin((e) => move(e.x))
+    .onUpdate((e) => move(e.x))
+    .onFinalize(() => {
+      guardedSeek(last.get());
+      setDrag(null);
+    });
 
   const shown = drag ?? position;
   const frac = enabled ? Math.min(1, shown / duration) : 0;
@@ -57,14 +59,13 @@ export function Scrubber({
 
   return (
     <View style={{ opacity: enabled ? 1 : 0.4 }}>
+      <GestureDetector gesture={pan}>
       <View
         style={s.hit}
-        ref={box}
+        collapsable={false}
         onLayout={(e) => {
-          width.current = e.nativeEvent.layout.width || 1;
-          box.current?.measureInWindow((x: number) => (left.current = x));
+          width.set(e.nativeEvent.layout.width || 1);
         }}
-        {...touch}
       >
         <View style={s.track} pointerEvents="none">
           {/* Lighter strip: how far ahead the audio is already downloaded. */}
@@ -76,6 +77,7 @@ export function Scrubber({
         </View>
         <View style={[s.knob, drag != null && s.knobOn, { left: `${frac * 100}%` }]} pointerEvents="none" />
       </View>
+      </GestureDetector>
       <View style={s.times}>
         <Text style={s.time}>{fmtTime(shown)}</Text>
         <Text style={s.time}>{enabled ? `-${fmtTime(duration - shown)}` : '--:--'}</Text>

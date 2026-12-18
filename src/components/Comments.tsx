@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppError, isAppError } from '../errors';
 import { type CatalogComments, completeCheckThenRetry, loadComments } from '../store/catalog';
-import { c, radius } from '../theme';
+import { c, outline, radius } from '../theme';
 import { ErrorBanner } from './ErrorBanner';
 import { locale, useT } from '../i18n';
 
@@ -90,7 +90,7 @@ export function Comments({ initial }: { initial: CatalogComments }) {
 }
 
 const s = StyleSheet.create({
-  comment: { backgroundColor: c.surface, borderRadius: radius, padding: 12, marginBottom: 8 },
+  comment: { ...outline, backgroundColor: c.surface, borderRadius: radius, padding: 12, marginBottom: 8 },
   head: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 4 },
   author: { color: c.text, fontWeight: '600', fontSize: 13, flexShrink: 1 },
   date: { color: c.faint, fontSize: 12 },

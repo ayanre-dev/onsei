@@ -6,11 +6,11 @@
 
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useState } from 'react';
-import { type LayoutChangeEvent, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { type GestureResponderEvent, type LayoutChangeEvent, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { thumbHeaders } from '../store/catalog';
 import { useStore } from '../store/createStore';
 import { settings } from '../store/settings';
-import { c } from '../theme';
+import { c, outline } from '../theme';
 import { censorLevel, coverCrop, hashComponents, mosaicColors } from './censor';
 import { useT } from '../i18n';
 import { press } from '../haptics';
@@ -128,11 +128,18 @@ export function Thumb({
   style,
   onPress,
   onAspect,
+  onPressIn,
+  onPressOut,
+  letterSize = 28,
 }: {
   uri?: string;
   title: string;
   style?: StyleProp<ViewStyle>;
-  onPress?: () => void;
+  onPress?: (e: GestureResponderEvent) => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
+  /** The letter shown when there is no image. */
+  letterSize?: number;
   /** Called with the image's real width/height once it is known (never at 100 %: nothing loads). */
   onAspect?: (aspect: number) => void;
 }) {
@@ -168,12 +175,16 @@ export function Thumb({
         press();
         setPeek(true);
       }}
-      onPressOut={() => setPeek(false)}
+      onPressIn={onPressIn}
+      onPressOut={() => {
+        setPeek(false);
+        onPressOut?.();
+      }}
       delayLongPress={250}
     >
       {!uri || level.kind === 'none' ? (
         <View style={s.tile}>
-          <Text style={s.letter}>{letter}</Text>
+          <Text style={[s.letter, { fontSize: letterSize }]}>{letter}</Text>
         </View>
       ) : showRetry ? (
         <View style={s.tile}>
@@ -197,14 +208,16 @@ export function Thumb({
       ) : (
         <Mosaic uri={uri} blocks={level.blocks} attempt={state.attempt} onAspect={onAspect} onFail={onFail} />
       )}
+      {/* The thin see-through outline (D79), on top of the image, with the cover's own corners. */}
+      <View style={[StyleSheet.absoluteFill, outline, { borderRadius: StyleSheet.flatten(style)?.borderRadius }]} pointerEvents="none" />
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  box: { backgroundColor: c.raised, overflow: 'hidden' },
+  box: { backgroundColor: c.raised, overflow: 'hidden', borderCurve: 'continuous' },
   row: { flex: 1, flexDirection: 'row' },
   tile: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised },
-  letter: { color: c.faint, fontSize: 28, fontWeight: '600' },
+  letter: { color: c.faint, fontWeight: '600' },
   retry: { color: c.faint, fontSize: 12, textAlign: 'center' },
 });

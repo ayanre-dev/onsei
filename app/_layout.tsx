@@ -1,12 +1,10 @@
 import { type ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { FullTitleHost } from '../src/components/FullTitle';
-import { GlowScreen } from '../src/components/Glow';
-import { MiniPlayer } from '../src/components/MiniPlayer';
-import { usePlayer } from '../src/player/state';
+import { PlayerPanel } from '../src/components/PlayerPanel';
 import { net } from '../src/net';
 import { setupPlayer } from '../src/player/setup';
 import { siteNet } from '../src/site';
@@ -41,31 +39,6 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         <Text style={{ color: c.text, fontSize: 15 }}>{t('crash.retry')}</Text>
       </Pressable>
     </ScrollView>
-  );
-}
-
-/**
- * Pushed screens that show the mini player at the bottom (the tabs have their own, above the tab
- * bar; the player screen is the full player, so not there).
- */
-const MINI_ON = new Set(['item', 'list', 'favourites', 'playlist', 'stats']);
-
-/**
- * The screen plus a mini player under it. Part of the screen itself (the stack's `screenLayout`),
- * so it slides in and out with its screen: never two mini players at once during a transition.
- */
-function WithMiniPlayer({ children }: { children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  const hasTrack = usePlayer((s) => s.itemId != null);
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ flex: 1 }}>{children}</View>
-      {hasTrack ? (
-        <View style={{ paddingTop: 4, paddingHorizontal: 8, paddingBottom: Math.max(8, insets.bottom) }}>
-          <MiniPlayer />
-        </View>
-      ) : null}
-    </View>
   );
 }
 
@@ -104,24 +77,16 @@ export default function RootLayout() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style="light" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: c.glow },
+          headerStyle: { backgroundColor: c.bg },
           headerTintColor: c.text,
           headerTitleStyle: { color: c.text },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: c.bg },
         }}
-        screenLayout={({ route, children }) =>
-          // The tabs draw their own glow, one per tab.
-          route.name === '(tabs)' ? (
-            children
-          ) : (
-            <GlowScreen>{MINI_ON.has(route.name) ? <WithMiniPlayer>{children}</WithMiniPlayer> : children}</GlowScreen>
-          )
-        }
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
         <Stack.Screen name="item" options={{ title: '' }} />
@@ -129,22 +94,12 @@ export default function RootLayout() {
         <Stack.Screen name="favourites" options={{ title: t('fav.title') }} />
         <Stack.Screen name="playlist" options={{ title: '' }} />
         <Stack.Screen name="stats" options={{ title: '' }} />
-        {/* Slides up and is dragged down to close. Only from the cover's area, so the scrubber and
-            buttons below keep their touches. Not a native modal: pop-ups and sheets open from the root. */}
-        <Stack.Screen
-          name="player/[id]"
-          options={{
-            title: '',
-            animation: 'slide_from_bottom',
-            gestureDirection: 'vertical',
-            gestureResponseDistance: { bottom: 400 },
-            headerBackVisible: false,
-          }}
-        />
       </Stack>
+      {/* The one mini / full player, above every screen (D80). */}
+      <PlayerPanel />
       <FullTitleHost />
       {/* One in-app browser for the whole app: hidden unless a Cloudflare check is showing. */}
       <SiteWebView />
-    </View>
+    </GestureHandlerRootView>
   );
 }

@@ -1,6 +1,6 @@
 // Every icon in the app (D76): Apple's SF Symbols, drawn by iOS itself. No image files, no requests.
 
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { type AnimationSpec, SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { c } from '../theme';
 
 const NAMES = {
@@ -34,6 +34,8 @@ const NAMES = {
   retry: 'arrow.clockwise',
 } as const satisfies Record<string, SymbolViewProps['name']>;
 
+const MOVING: AnimationSpec = { repeating: true, variableAnimationSpec: { iterative: true, reversing: true } };
+
 export type IconName = keyof typeof NAMES;
 
 export function Icon({
@@ -41,12 +43,15 @@ export function Icon({
   size = 22,
   color = c.text,
   weight = 'medium',
+  moving = false,
 }: {
   name: IconName;
   size?: number;
   color?: string;
   weight?: 'regular' | 'medium' | 'semibold' | 'bold';
+  /** The symbol's bars light up in turn (the playing track). */
+  moving?: boolean;
 }) {
   // Touches belong to the button around the icon.
-  return <SymbolView name={NAMES[name]} size={size} tintColor={color} weight={weight} pointerEvents="none" />;
+  return <SymbolView name={NAMES[name]} size={size} tintColor={color} weight={weight} pointerEvents="none" {...(moving ? { animationSpec: MOVING } : {})} />;
 }

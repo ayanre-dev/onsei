@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AppError } from '../errors';
-import { c, radius } from '../theme';
+import { c, outline, radius } from '../theme';
 import { getLang, locale, t, useT } from '../i18n';
 
 const fmtLeft = (until: number) => {
@@ -107,6 +107,7 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel, onCheck }:
 
 const s = StyleSheet.create({
   box: {
+    ...outline,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,

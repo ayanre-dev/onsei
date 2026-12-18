@@ -1,6 +1,7 @@
 // One numbered track (D76), shared by the player's track sheet and the item screen.
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { State, usePlaybackState } from 'react-native-track-player';
 import { c } from '../theme';
 import type { Chapter } from '../types';
 import { useT } from '../i18n';
@@ -28,6 +29,7 @@ export function TrackRow({
   onPress?: () => void;
 }) {
   const t = useT();
+  const playing = usePlaybackState().state === State.Playing;
   const title = chapter.title === 'Full track' ? t('fullTrack') : chapter.title;
   return (
     <Pressable
@@ -36,7 +38,7 @@ export function TrackRow({
       style={({ pressed }) => [s.row, active && s.rowOn, pressed && onPress ? s.rowPressed : null]}
     >
       <View style={s.lead}>
-        {active ? <Icon name="playing" size={17} /> : <Text style={s.num}>{String(index + 1).padStart(2, '0')}</Text>}
+        {active ? <Icon name="playing" size={17} moving={playing} /> : <Text style={s.num}>{String(index + 1).padStart(2, '0')}</Text>}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[s.title, active && s.on]} numberOfLines={2}>

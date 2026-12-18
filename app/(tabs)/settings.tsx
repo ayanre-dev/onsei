@@ -9,15 +9,17 @@ import { DEFAULT_POLICY, MIN_USER_BUDGET } from '../../src/net/defaults';
 import type { LogEntry } from '../../src/net/log';
 import { siteNet } from '../../src/site';
 import { clearSavedPages } from '../../src/store/catalog';
+import { useBottomSpace } from '../../src/components/dock';
 import { useStore } from '../../src/store/createStore';
 import { favourites } from '../../src/store/favourites';
 import { settings } from '../../src/store/settings';
 import { resetTaste } from '../../src/store/taste';
 import { resetStats } from '../../src/store/stats';
-import { c, pad, radius, type } from '../../src/theme';
+import { c, outline, pad, radius, type } from '../../src/theme';
 import { locale, useT } from '../../src/i18n';
 
 export default function Settings() {
+  const bottom = useBottomSpace(true);
   const allowCellular = useStore(settings, (s) => s.allowCellular);
   const budget = useStore(settings, (s) => s.dailyBudget);
   const censor = useStore(settings, (s) => s.thumbCensor);
@@ -107,7 +109,7 @@ export default function Settings() {
     );
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, gap: 24 }}>
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, gap: 24, paddingBottom: bottom }}>
       <View style={s.card}>
         <View style={s.row}>
           <Text style={s.label}>{t('set.language')}</Text>
@@ -281,6 +283,7 @@ export default function Settings() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   card: {
+    ...outline,
     backgroundColor: c.surface,
     borderRadius: radius,
     overflow: 'hidden',

@@ -3,7 +3,6 @@
 // refresh, offline copy note, error banner. One page request per user action; nothing prefetched.
 
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { router } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppError, isAppError } from '../errors';
@@ -22,11 +21,15 @@ import { settings } from '../store/settings';
 import { taste } from '../store/taste';
 import { finishedKeys, workKey } from '../store/tasteMath';
 import { c, coverRadius, pad, type } from '../theme';
+import { useBottomSpace } from './dock';
 import { ErrorBanner } from './ErrorBanner';
 import { OfflineNote } from './OfflineNote';
 import { THUMB_ASPECT, Thumb } from './Thumb';
 import { showFullTitle } from './FullTitle';
 import { useT } from '../i18n';
+import Animated from 'react-native-reanimated';
+import { usePressScale } from './usePressScale';
+import { type Opens, WorkLink, ZoomFrom } from './WorkLink';
 
 type Card = CatalogListing['items'][number];
 export type ListingMode = 'replace' | 'more' | 'refresh';
@@ -140,7 +143,8 @@ export function useListing(fallbackUrl: () => string) {
 
 export type ListingState = ReturnType<typeof useListing>;
 
-export function ListingView({ state }: { state: ListingState }) {
+export function ListingView({ state, inTabs = false }: { state: ListingState; inTabs?: boolean }) {
+  const bottom = useBottomSpace(inTabs);
   const { items, busy, error, offlineCopy, current, attachList, onScroll, onEnd, sorts, sortBy, load, retry, check } = state;
   const t = useT();
   const dimOn = useStore(settings, (st) => st.dimFinished !== false);
@@ -170,7 +174,7 @@ export function ListingView({ state }: { state: ListingState }) {
           data={items}
           numColumns={2}
           keyExtractor={(i) => i.url}
-          contentContainerStyle={{ paddingHorizontal: pad - 6, paddingBottom: 40 }}
+          contentContainerStyle={{ paddingHorizontal: pad - 6, paddingBottom: bottom }}
           refreshing={busy === 'refresh'}
           onRefresh={() => current && void load(current, 'refresh')}
           onScrollBeginDrag={onScroll}
@@ -181,22 +185,30 @@ export function ListingView({ state }: { state: ListingState }) {
             busy === 'more' ? <ActivityIndicator color={c.muted} style={{ margin: 20 }} /> : null
           }
           extraData={finished}
-          renderItem={({ item }) => <Cell card={item} dim={finished.has(workKey(item.url))} />}
+          renderItem={({ item }) => (
+            <WorkLink url={item.url} title={item.title} thumb={item.thumb}>
+              <Cell card={item} dim={finished.has(workKey(item.url))} />
+            </WorkLink>
+          )}
         />
       )}
     </>
   );
 }
 
-function Cell({ card, dim }: { card: Card; dim?: boolean }) {
-  const open = () => router.push({ pathname: '/item', params: { url: card.url, ...(card.thumb ? { thumb: card.thumb } : {}) } });
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+function Cell({ card, dim, onPress }: { card: Card; dim?: boolean } & Opens) {
+  const press = usePressScale();
   return (
-    <Pressable style={[s.cell, dim && s.dim]} onPress={open} onLongPress={() => showFullTitle(card.title)}>
-      <Thumb uri={card.thumb} title={card.title} style={s.thumb} onPress={open} />
+    <AnimatedPressable style={[s.cell, dim && s.dim, press.style]} {...press.touch} onPress={onPress} onLongPress={() => showFullTitle(card.title)}>
+      <ZoomFrom style={s.thumb}>
+        <Thumb uri={card.thumb} title={card.title} style={s.fill} {...press.touch} onPress={onPress} />
+      </ZoomFrom>
       <Text style={s.cellTitle} numberOfLines={2}>
         {card.title}
       </Text>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -281,7 +293,8 @@ const s = StyleSheet.create({
   periodChip: { paddingVertical: 2 },
   periodText: { color: c.faint, fontSize: 12 },
   periodTextOn: { color: c.text, fontWeight: '600' },
-  thumb: { width: '100%', aspectRatio: THUMB_ASPECT, borderRadius: coverRadius },
+  thumb: { width: '100%', aspectRatio: THUMB_ASPECT, borderRadius: coverRadius, overflow: 'hidden', borderCurve: 'continuous' },
+  fill: { width: '100%', height: '100%', borderRadius: coverRadius },
   cellTitle: { ...type.card, marginTop: 8 },
   skeleton: { flexDirection: 'row', flexWrap: 'wrap' },
   skelCell: { width: '50%', padding: 6 },

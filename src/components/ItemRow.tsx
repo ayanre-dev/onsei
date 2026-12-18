@@ -1,7 +1,6 @@
 // One work in a playlist / Recently played: thumbnail (through the censor), title, chapters,
 // progress and host. Tap opens it; long-press asks to remove it from the list being shown.
 
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { listenProgress } from '../player/sleepMath';
 import { isCatalogPage } from '../store/catalog';
@@ -11,20 +10,34 @@ import { c, pad } from '../theme';
 import { useT } from '../i18n';
 import { Thumb } from './Thumb';
 import { press } from '../haptics';
+import { openPlayer } from './panelStore';
+import { type Opens, WorkLink, ZoomFrom } from './WorkLink';
 
-/** Site items open their item screen (description, chapters, comments, Play); direct links have only the player. */
-export function openItem(item: Item): void {
-  if (isCatalogPage(item.url)) router.push({ pathname: '/item', params: { url: item.url } });
-  else router.navigate(`/player/${item.id}`);
+interface Props {
+  item: Item;
+  position?: number;
+  onLongPress?: () => void;
 }
 
-export function ItemRow({ item, position, onLongPress }: { item: Item; position?: number; onLongPress?: () => void }) {
+/** Site items open their page (description, tracks, comments, Play); direct links have only the player. */
+export function ItemRow(props: Props) {
+  const { item } = props;
+  if (!isCatalogPage(item.url)) return <Row {...props} onPress={() => openPlayer(item.id)} />;
+  return (
+    <WorkLink url={item.url} title={item.title} thumb={item.thumb}>
+      <Row {...props} zoom />
+    </WorkLink>
+  );
+}
+
+function Row({ item, position, onLongPress, onPress, zoom }: Props & Opens & { zoom?: boolean }) {
   const t = useT();
   const progress = listenProgress(position, item.duration, item.chapters?.map((ch) => ch.start));
+  const cover = <Thumb uri={item.thumb} title={item.title} style={s.cover} onPress={onPress} />;
   return (
     <Pressable
       style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]}
-      onPress={() => openItem(item)}
+      onPress={onPress}
       onLongPress={
         onLongPress &&
         (() => {
@@ -33,7 +46,7 @@ export function ItemRow({ item, position, onLongPress }: { item: Item; position?
         })
       }
     >
-      {item.thumb ? <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={() => openItem(item)} /> : null}
+      {zoom ? <ZoomFrom style={s.thumb}>{cover}</ZoomFrom> : <View style={s.thumb}>{cover}</View>}
       <View style={{ flex: 1 }}>
         <Text style={[s.title, item.gone && { color: c.faint }]} numberOfLines={2}>
           {item.title}
@@ -67,7 +80,8 @@ const s = StyleSheet.create({
     paddingHorizontal: pad,
     paddingVertical: 8,
   },
-  thumb: { width: 96, height: 72, borderRadius: 10 },
+  thumb: { width: 96, height: 72, borderRadius: 10, overflow: 'hidden' },
+  cover: { width: '100%', height: '100%', borderRadius: 10 },
   title: { color: c.text, fontSize: 15, lineHeight: 20, fontWeight: '500' },
   meta: { color: c.muted, fontSize: 12, marginTop: 4 },
   track: { height: 3, borderRadius: 2, backgroundColor: c.border, marginTop: 8, overflow: 'hidden' },

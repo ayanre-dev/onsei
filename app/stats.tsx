@@ -1,21 +1,24 @@
 // Listening stats (D70): totals, a daily bar chart (7 or 30 days), finished works and the most
 // listened works, voice actors, circles and tags. Read-only, from the phone; no requests.
 
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
+import { type Opens, WorkLink, ZoomFrom } from '../src/components/WorkLink';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { showFullTitle } from '../src/components/FullTitle';
 import { Thumb } from '../src/components/Thumb';
+import { useBottomSpace } from '../src/components/dock';
 import { useStore } from '../src/store/createStore';
 import { isCatalogPage } from '../src/store/catalog';
 import { stats } from '../src/store/stats';
 import { type Totals, fmtDuration, lastDays, summary, topTraits, topWorks } from '../src/store/statsMath';
-import { c, pad, radius, type } from '../src/theme';
+import { c, outline, pad, radius, type } from '../src/theme';
 import { getLang, locale, useT } from '../src/i18n';
 
 const CHART_HEIGHT = 120;
 
 export default function StatsScreen() {
+  const bottom = useBottomSpace(false);
   const state = useStore(stats, (s) => s);
   const t = useT();
   const lang = getLang();
@@ -35,7 +38,7 @@ export default function StatsScreen() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: 48, gap: 16 }}>
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: bottom, gap: 16 }}>
       <Stack.Screen options={{ title: t('stats.title') }} />
 
       <View style={s.tiles}>
@@ -105,19 +108,15 @@ export default function StatsScreen() {
       <View style={s.card}>
         <Text style={s.section}>{t('stats.topWorks')}</Text>
         {topWorks(state, 10).length === 0 ? <Text style={s.empty}>{t('stats.none')}</Text> : null}
-        {topWorks(state, 10).map((w, i) => {
-          const open = () => (isCatalogPage(w.url) ? router.push({ pathname: '/item', params: { url: w.url } }) : undefined);
-          return (
-            <Pressable key={w.url} style={s.workRow} onPress={open} onLongPress={() => showFullTitle(w.title)}>
-              <Text style={s.rank}>{i + 1}</Text>
-              <Thumb uri={w.thumb} title={w.title || '?'} style={s.thumb} onPress={open} />
-              <Text style={s.workTitle} numberOfLines={2}>
-                {w.title}
-              </Text>
-              <Text style={s.time}>{dur(w.sec)}</Text>
-            </Pressable>
-          );
-        })}
+        {topWorks(state, 10).map((w, i) =>
+          isCatalogPage(w.url) ? (
+            <WorkLink key={w.url} url={w.url} title={w.title} thumb={w.thumb}>
+              <TopWork rank={i + 1} title={w.title} thumb={w.thumb} time={dur(w.sec)} zoom />
+            </WorkLink>
+          ) : (
+            <TopWork key={w.url} rank={i + 1} title={w.title} thumb={w.thumb} time={dur(w.sec)} />
+          ),
+        )}
       </View>
 
       <TopList title={t('stats.topCvs')} rows={topTraits(state, 'cv', 5)} dur={dur} empty={t('stats.none')} />
@@ -126,6 +125,20 @@ export default function StatsScreen() {
 
       <Text style={s.hint}>{t('stats.hint')}</Text>
     </ScrollView>
+  );
+}
+
+function TopWork({ rank, title, thumb, time, zoom, onPress }: { rank: number; title: string; thumb?: string; time: string; zoom?: boolean } & Opens) {
+  const cover = <Thumb uri={thumb} title={title || '?'} style={s.cover} onPress={onPress} />;
+  return (
+    <Pressable style={s.workRow} onPress={onPress} onLongPress={() => showFullTitle(title)}>
+      <Text style={s.rank}>{rank}</Text>
+      {zoom ? <ZoomFrom style={s.thumb}>{cover}</ZoomFrom> : <View style={s.thumb}>{cover}</View>}
+      <Text style={s.workTitle} numberOfLines={2}>
+        {title}
+      </Text>
+      <Text style={s.time}>{time}</Text>
+    </Pressable>
   );
 }
 
@@ -155,10 +168,10 @@ function TopList({ title, rows, dur, empty }: { title: string; rows: Totals[]; d
 const s = StyleSheet.create({
   screen: { flex: 1 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { flexBasis: '47%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius, padding: 14, gap: 4 },
+  tile: { ...outline, flexBasis: '47%', flexGrow: 1, backgroundColor: c.surface, borderRadius: radius, padding: 14, gap: 4 },
   tileLabel: { color: c.muted, fontSize: 12 },
   tileValue: { ...type.title, fontVariant: ['tabular-nums'] },
-  card: { backgroundColor: c.surface, borderRadius: radius, padding: 14, gap: 10 },
+  card: { ...outline, backgroundColor: c.surface, borderRadius: radius, padding: 14, gap: 10 },
   rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   chartValue: { color: c.muted, fontSize: 13, flex: 1 },
   chip: { paddingHorizontal: 12, height: 28, borderRadius: 14, backgroundColor: c.raised, justifyContent: 'center' },
@@ -174,7 +187,8 @@ const s = StyleSheet.create({
   empty: { color: c.faint, fontSize: 13 },
   workRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 10 },
   rank: { color: c.faint, width: 18, fontVariant: ['tabular-nums'] },
-  thumb: { width: 72, height: 54, borderRadius: 10 },
+  thumb: { width: 72, height: 54, borderRadius: 10, overflow: 'hidden' },
+  cover: { width: '100%', height: '100%', borderRadius: 10 },
   workTitle: { color: c.text, fontSize: 14, flex: 1 },
   time: { color: c.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
   traitRow: { gap: 6 },

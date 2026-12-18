@@ -4,6 +4,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cancelSleep, startSleepChapter, startSleepMinutes, useSleep } from '../player/sleep';
+import { usePlayer } from '../player/state';
 import { fmtCountdown } from '../player/sleepMath';
 import { c, pad, radius, sheet, type } from '../theme';
 import { t, useT } from '../i18n';
@@ -21,19 +22,16 @@ export function sleepLabel(s: { mode: string; remaining: number | null }): strin
 export function PlayerMenu({
   visible,
   onClose,
-  hasChapters,
-  canSleep,
   onOpenWork,
 }: {
   visible: boolean;
   onClose: () => void;
-  hasChapters: boolean;
-  /** Something is loaded and playing normally. */
-  canSleep: boolean;
   /** Missing for a direct audio link: it has no page. */
   onOpenWork?: () => void;
 }) {
   const sleep = useSleep();
+  const hasChapters = usePlayer((s) => s.chapters.length > 1);
+  const canSleep = usePlayer((s) => s.error == null);
   useT();
   const insets = useSafeAreaInsets();
   const pick = (fn: () => void) => {

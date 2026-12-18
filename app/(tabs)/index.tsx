@@ -4,17 +4,22 @@
 
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef } from 'react';
-import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { type ComponentRef, type ReactElement, type ReactNode, cloneElement, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { showFullTitle } from '../../src/components/FullTitle';
 import { Icon } from '../../src/components/Icon';
-import { openItem } from '../../src/components/ItemRow';
-import { THUMB_ASPECT, Thumb } from '../../src/components/Thumb';
+import { openPlayer } from '../../src/components/panelStore';
+import { usePressScale } from '../../src/components/usePressScale';
+import { type Opens, WorkLink, ZoomFrom } from '../../src/components/WorkLink';
+import { isCatalogPage } from '../../src/store/catalog';
+import { THUMB_ASPECT, Thumb, clampAspect } from '../../src/components/Thumb';
 import { onHomeTabPress } from '../../src/components/browseTab';
 import { TASTE_ID, useTastePicks } from '../../src/components/useTastePicks';
 import { tap } from '../../src/haptics';
 import { type TextKey, useT } from '../../src/i18n';
 import { listenProgress } from '../../src/player/sleepMath';
+import { useBottomSpace } from '../../src/components/dock';
 import { useStore } from '../../src/store/createStore';
 import { NEW_MIX_AFTER_MS, continueItem, home, newMix, topUpMix } from '../../src/store/home';
 import type { HomePick, PickKind } from '../../src/store/homeMath';
@@ -24,8 +29,10 @@ import { LATER_ID, RECENT_ID, itemsOf } from '../../src/store/playlists';
 import { settings } from '../../src/store/settings';
 import { taste } from '../../src/store/taste';
 import { TASTE_MIN } from '../../src/store/tasteMath';
-import { c, coverRadius, pad, radius, type } from '../../src/theme';
+import { c, coverRadius, outline, pad, radius, type } from '../../src/theme';
 import type { Item } from '../../src/types';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const ROW_MAX = 12;
 const GAP = 12;
@@ -41,6 +48,7 @@ const WHY: Record<PickKind, TextKey> = {
 const openList = (id: string) => router.push({ pathname: '/playlist', params: { id } });
 
 export default function Home() {
+  const bottom = useBottomSpace(true);
   const t = useT();
   const items = useStore(library, (s) => s.items);
   const recentIds = useStore(library, (s) => s.recent);
@@ -87,7 +95,7 @@ export default function Home() {
     <ScrollView
       ref={scroll}
       style={s.screen}
-      contentContainerStyle={{ paddingTop: 8, paddingBottom: 32, gap: 32 }}
+      contentContainerStyle={{ paddingTop: 8, paddingBottom: bottom, gap: 32 }}
       refreshControl={
         <RefreshControl
           refreshing={false}
@@ -99,7 +107,7 @@ export default function Home() {
         />
       }
     >
-      {next ? <Continue item={next} position={positions[next.id] ?? 0} /> : null}
+      {next ? <ContinueCard item={next} position={positions[next.id] ?? 0} /> : null}
 
       {picks.length ? (
         <Section title={t('home.picks')} onMore={tasteList.length >= TASTE_MIN ? () => openList(TASTE_ID) : undefined}>
@@ -162,43 +170,78 @@ function Section({ title, onMore, children }: { title: string; onMore?: () => vo
   );
 }
 
-/** The last unfinished work: where it stopped, and Play (the one probe the player always makes). */
-function Continue({ item, position }: { item: Item; position: number }) {
+/** A site work opens its page; a direct link has only the player. */
+function Opener({ item, children }: { item: Item; children: ReactElement<Opens & { zoom?: boolean }> }) {
+  if (!isCatalogPage(item.url)) return cloneElement(children, { onPress: () => openPlayer(item.id) });
+  return (
+    <WorkLink url={item.url} title={item.title} thumb={item.thumb}>
+      {cloneElement(children, { zoom: true })}
+    </WorkLink>
+  );
+}
+
+const Zoomable = ({ zoom, style, children }: { zoom?: boolean; style: ViewStyle; children: ReactNode }) =>
+  zoom ? <ZoomFrom style={style}>{children}</ZoomFrom> : <View style={style}>{children}</View>;
+
+/** The last unfinished work, large: its cover, where it stopped, and Play. */
+function ContinueCard({ item, position }: { item: Item; position: number }) {
+  return (
+    <Opener item={item}>
+      <Continue item={item} position={position} />
+    </Opener>
+  );
+}
+
+function Continue({ item, position, onPress, zoom }: { item: Item; position: number; zoom?: boolean } & Opens) {
   const t = useT();
+  const press = usePressScale(0.98);
+  const imagesHidden = useStore(settings, (st) => st.thumbCensor >= 100);
+  const [aspect, setAspect] = useState(THUMB_ASPECT);
   const progress = listenProgress(position, item.duration, item.chapters?.map((ch) => ch.start));
   return (
-    <Pressable
-      style={({ pressed }) => [s.cont, pressed && { backgroundColor: c.raised }]}
-      onPress={() => openItem(item)}
-      onLongPress={() => showFullTitle(item.title)}
-    >
-      <Thumb uri={item.thumb} title={item.title} style={s.contThumb} onPress={() => openItem(item)} />
-      <View style={{ flex: 1 }}>
-        <Text style={type.sub}>{t('home.continue')}</Text>
-        <Text style={s.contTitle} numberOfLines={2}>
-          {item.title}
-        </Text>
-        <Text style={[type.sub, s.tabular]} numberOfLines={1}>
-          {progress.label}
-        </Text>
-        {progress.fraction > 0 ? (
-          <View style={s.track}>
-            <View style={[s.fill, { width: `${progress.fraction * 100}%` }]} />
-          </View>
-        ) : null}
+    <AnimatedPressable style={[s.cont, press.style]} {...press.touch} onPress={onPress} onLongPress={() => showFullTitle(item.title)}>
+      {/* With images hidden (100 %) a big letter tile says nothing. The frame takes the cover's shape: never cropped. */}
+      {imagesHidden ? null : (
+        <Zoomable zoom={zoom} style={{ width: '100%', aspectRatio: aspect, borderRadius: radius + 6, overflow: 'hidden' }}>
+          <Thumb
+            uri={item.thumb}
+            title={item.title}
+            letterSize={72}
+            style={s.contCover}
+            {...press.touch}
+            onPress={onPress}
+            onAspect={(a) => setAspect(clampAspect(a))}
+          />
+        </Zoomable>
+      )}
+      <View style={s.contRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={type.sub}>{t('home.continue')}</Text>
+          <Text style={s.contTitle} numberOfLines={2}>
+            {item.title}
+          </Text>
+          <Text style={[type.sub, s.tabular]} numberOfLines={1}>
+            {progress.label}
+          </Text>
+        </View>
+        <Pressable
+          style={({ pressed }) => [s.contPlay, pressed && { opacity: 0.7 }]}
+          onPress={() => {
+            tap();
+            openPlayer(item.id);
+          }}
+          hitSlop={8}
+          accessibilityLabel={t('mini.play')}
+        >
+          <Icon name="play" size={20} color={c.bg} />
+        </Pressable>
       </View>
-      <Pressable
-        style={({ pressed }) => [s.contPlay, pressed && { opacity: 0.7 }]}
-        onPress={() => {
-          tap();
-          router.navigate(`/player/${item.id}`);
-        }}
-        hitSlop={8}
-        accessibilityLabel={t('mini.play')}
-      >
-        <Icon name="play" size={18} color={c.bg} />
-      </Pressable>
-    </Pressable>
+      {progress.fraction > 0 ? (
+        <View style={s.track}>
+          <View style={[s.fill, { width: `${progress.fraction * 100}%` }]} />
+        </View>
+      ) : null}
+    </AnimatedPressable>
   );
 }
 
@@ -218,29 +261,31 @@ function PickRow({ picks }: { picks: HomePick[] }) {
       snapToInterval={w + GAP}
       decelerationRate="fast"
       extraData={imagesHidden}
-      renderItem={({ item: p }) => <PickCard pick={p} width={w} imagesHidden={imagesHidden} />}
+      renderItem={({ item: p }) => (
+        <WorkLink url={p.url} title={p.title} thumb={p.thumb}>
+          <PickCard pick={p} width={w} imagesHidden={imagesHidden} />
+        </WorkLink>
+      )}
     />
   );
 }
 
-function PickCard({ pick, width, imagesHidden }: { pick: HomePick; width: number; imagesHidden: boolean }) {
+function PickCard({ pick, width, imagesHidden, onPress }: { pick: HomePick; width: number; imagesHidden: boolean } & Opens) {
   const t = useT();
-  const open = () => router.push({ pathname: '/item', params: { url: pick.url, ...(pick.thumb ? { thumb: pick.thumb } : {}) } });
+  const press = usePressScale(0.97);
   return (
-    <Pressable
-      style={({ pressed }) => [s.pick, { width }, pressed && { opacity: 0.8 }]}
-      onPress={open}
-      onLongPress={() => showFullTitle(pick.title)}
-    >
-      {/* With images hidden (100 %) a big letter tile says nothing: the title takes the space. */}
-      {imagesHidden ? null : <Thumb uri={pick.thumb} title={pick.title} style={s.pickThumb} onPress={open} />}
-      <View style={[s.pickText, imagesHidden && { height: 168 }]}>
-        <Text style={type.sub}>{t(WHY[pick.kind])}</Text>
-        <Text style={imagesHidden ? s.pickTitleBig : s.pickTitle} numberOfLines={imagesHidden ? 4 : 2}>
-          {pick.title}
-        </Text>
-      </View>
-    </Pressable>
+    <AnimatedPressable style={[{ marginRight: GAP }, press.style]} {...press.touch} onPress={onPress} onLongPress={() => showFullTitle(pick.title)}>
+      <ZoomFrom style={[s.pick, { width }]}>
+        {/* With images hidden (100 %) a big letter tile says nothing: the title takes the space. */}
+        {imagesHidden ? null : <Thumb uri={pick.thumb} title={pick.title} style={s.pickThumb} {...press.touch} onPress={onPress} />}
+        <View style={[s.pickText, imagesHidden && { height: 168 }]}>
+          <Text style={type.sub}>{t(WHY[pick.kind])}</Text>
+          <Text style={imagesHidden ? s.pickTitleBig : s.pickTitle} numberOfLines={imagesHidden ? 4 : 2}>
+            {pick.title}
+          </Text>
+        </View>
+      </ZoomFrom>
+    </AnimatedPressable>
   );
 }
 
@@ -253,21 +298,28 @@ function ItemStrip({ items }: { items: Item[] }) {
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ paddingLeft: pad, paddingRight: pad - GAP }}
       renderItem={({ item }) => (
-        <Pressable
-          style={({ pressed }) => [s.small, pressed && { opacity: 0.7 }]}
-          onPress={() => openItem(item)}
-          onLongPress={() => showFullTitle(item.title)}
-        >
-          <Thumb uri={item.thumb} title={item.title} style={s.smallThumb} onPress={() => openItem(item)} />
-          <Text style={[type.card, { marginTop: 8 }]} numberOfLines={1}>
-            {item.title}
-          </Text>
-          <Text style={[type.sub, { marginTop: 2 }]} numberOfLines={1}>
-            {item.artist ?? ' '}
-          </Text>
-        </Pressable>
+        <Opener item={item}>
+          <SmallCard item={item} />
+        </Opener>
       )}
     />
+  );
+}
+
+function SmallCard({ item, onPress, zoom }: { item: Item; zoom?: boolean } & Opens) {
+  const press = usePressScale();
+  return (
+    <AnimatedPressable style={[s.small, press.style]} {...press.touch} onPress={onPress} onLongPress={() => showFullTitle(item.title)}>
+      <Zoomable zoom={zoom} style={s.smallThumb}>
+        <Thumb uri={item.thumb} title={item.title} style={s.cover} {...press.touch} onPress={onPress} />
+      </Zoomable>
+      <Text style={[type.card, { marginTop: 8 }]} numberOfLines={1}>
+        {item.title}
+      </Text>
+      <Text style={[type.sub, { marginTop: 2 }]} numberOfLines={1}>
+        {item.artist ?? ' '}
+      </Text>
+    </AnimatedPressable>
   );
 }
 
@@ -275,21 +327,14 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   tabular: { fontVariant: ['tabular-nums'] },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: pad, marginBottom: 12, alignSelf: 'flex-start' },
-  cont: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginHorizontal: pad,
-    padding: 12,
-    borderRadius: radius + 4,
-    backgroundColor: c.surface,
-  },
-  contThumb: { width: 96, height: 72, borderRadius: 10 },
-  contTitle: { color: c.text, fontSize: 15, fontWeight: '600', lineHeight: 20, marginTop: 2, marginBottom: 4 },
-  contPlay: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.text, alignItems: 'center', justifyContent: 'center' },
-  track: { height: 3, borderRadius: 2, backgroundColor: c.border, marginTop: 8, overflow: 'hidden' },
+  cont: { marginHorizontal: pad },
+  contCover: { width: '100%', height: '100%', borderRadius: radius + 6 },
+  contRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12 },
+  contTitle: { ...type.section, lineHeight: 24, marginTop: 2, marginBottom: 4 },
+  contPlay: { width: 52, height: 52, borderRadius: 26, backgroundColor: c.text, alignItems: 'center', justifyContent: 'center' },
+  track: { height: 3, borderRadius: 2, backgroundColor: c.border, marginTop: 12, overflow: 'hidden' },
   fill: { height: 3, backgroundColor: c.accent },
-  pick: { marginRight: GAP, borderRadius: radius + 4, backgroundColor: c.raised, overflow: 'hidden' },
+  pick: { ...outline, borderRadius: radius + 4, backgroundColor: c.surface, overflow: 'hidden' },
   pickThumb: { width: '100%', aspectRatio: THUMB_ASPECT },
   pickText: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, height: 88, justifyContent: 'flex-start', gap: 4 },
   pickTitle: { color: c.text, fontSize: 15, fontWeight: '600', lineHeight: 21 },
@@ -297,7 +342,8 @@ const s = StyleSheet.create({
   cvRow: { paddingHorizontal: pad, gap: 8 },
   cv: { height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: c.raised, justifyContent: 'center', maxWidth: 220 },
   small: { width: SMALL_W, marginRight: GAP },
-  smallThumb: { width: SMALL_W, aspectRatio: THUMB_ASPECT, borderRadius: coverRadius },
+  smallThumb: { width: SMALL_W, aspectRatio: THUMB_ASPECT, borderRadius: coverRadius, overflow: 'hidden' },
+  cover: { width: '100%', height: '100%', borderRadius: coverRadius },
   empty: { alignItems: 'center', paddingHorizontal: pad * 2, paddingTop: 96, gap: 20 },
   emptyText: { color: c.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
   emptyBtn: { backgroundColor: c.text, borderRadius: radius, height: 46, paddingHorizontal: 28, justifyContent: 'center' },

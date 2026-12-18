@@ -5,11 +5,15 @@
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ItemRow, openItem } from '../src/components/ItemRow';
+import { ItemRow } from '../src/components/ItemRow';
+import { openPlayer } from '../src/components/panelStore';
+import { type Opens, WorkLink, ZoomFrom } from '../src/components/WorkLink';
+import { isCatalogPage } from '../src/store/catalog';
 import { Thumb } from '../src/components/Thumb';
 import { showFullTitle } from '../src/components/FullTitle';
 import { TASTE_ID, useTastePicks } from '../src/components/useTastePicks';
 import { playlistName } from '../src/components/PlaylistSheet';
+import { useBottomSpace } from '../src/components/dock';
 import { useStore } from '../src/store/createStore';
 import { addItem, library, removeFromRecent, setItemInPlaylist } from '../src/store/library';
 import { RECENT_ID, itemsOf } from '../src/store/playlists';
@@ -23,32 +27,43 @@ export default function PlaylistScreen() {
 
 /** "Based on your taste" (D64): automatic, read-only. Tapping a work opens its page. */
 function TasteList() {
+  const bottom = useBottomSpace(false);
   const picks = useTastePicks();
   const t = useT();
-  const open = (url: string, thumb?: string) => router.push({ pathname: '/item', params: { url, ...(thumb ? { thumb } : {}) } });
   return (
     <View style={s.screen}>
       <Stack.Screen options={{ title: t('taste.name') }} />
       <FlatList
         data={picks}
         keyExtractor={(p) => p.url}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: bottom }}
         ListHeaderComponent={<Text style={s.tasteHint}>{t('taste.hint')}</Text>}
         ListEmptyComponent={<Text style={s.empty}>{t('taste.empty')}</Text>}
         renderItem={({ item: p }) => (
-          <Pressable style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]} onPress={() => open(p.url, p.thumb)} onLongPress={() => showFullTitle(p.title)}>
-            <Thumb uri={p.thumb} title={p.title} style={s.rowThumb} onPress={() => open(p.url, p.thumb)} />
-            <Text style={s.rowTitle} numberOfLines={2}>
-              {p.title}
-            </Text>
-          </Pressable>
+          <WorkLink url={p.url} title={p.title} thumb={p.thumb}>
+            <TasteRow title={p.title} thumb={p.thumb} />
+          </WorkLink>
         )}
       />
     </View>
   );
 }
 
+function TasteRow({ title, thumb, onPress }: { title: string; thumb?: string } & Opens) {
+  return (
+    <Pressable style={({ pressed }) => [s.row, pressed && { backgroundColor: c.surface }]} onPress={onPress} onLongPress={() => showFullTitle(title)}>
+      <ZoomFrom style={s.rowThumb}>
+        <Thumb uri={thumb} title={title} style={s.cover} onPress={onPress} />
+      </ZoomFrom>
+      <Text style={s.rowTitle} numberOfLines={2}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
 function OwnList({ id }: { id: string | undefined }) {
+  const bottom = useBottomSpace(false);
   const isRecent = id === RECENT_ID;
   const playlist = useStore(library, (s) => s.playlists.find((p) => p.id === id));
   const recent = useStore(library, (s) => s.recent);
@@ -71,7 +86,8 @@ function OwnList({ id }: { id: string | undefined }) {
     const item = addItem(u);
     setItemInPlaylist(playlist.id, item.id, true);
     setUrl('');
-    openItem(item);
+    if (isCatalogPage(item.url)) router.push({ pathname: '/item', params: { url: item.url } });
+    else openPlayer(item.id);
   };
 
   const remove = (itemId: string, itemTitle: string) =>
@@ -110,7 +126,7 @@ function OwnList({ id }: { id: string | undefined }) {
       <FlatList
         data={items}
         keyExtractor={(i) => i.id}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: bottom }}
         ListEmptyComponent={<Text style={s.empty}>{isRecent ? t('pl.recentEmpty') : t('pl.empty')}</Text>}
         renderItem={({ item }) => (
           <ItemRow item={item} position={positions[item.id]} onLongPress={() => remove(item.id, item.title)} />
@@ -143,6 +159,7 @@ const s = StyleSheet.create({
     paddingHorizontal: pad,
     paddingVertical: 8,
   },
-  rowThumb: { width: 96, height: 72, borderRadius: 10 },
+  rowThumb: { width: 96, height: 72, borderRadius: 10, overflow: 'hidden' },
+  cover: { width: '100%', height: '100%', borderRadius: 10 },
   rowTitle: { color: c.text, fontSize: 15, lineHeight: 20, fontWeight: '500', flex: 1 },
 });

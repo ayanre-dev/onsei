@@ -1,19 +1,19 @@
-import { StyleSheet, type TextStyle } from 'react-native';
+import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
-// Black and grey, nothing else. Not pure black: a light grey glow at the top of every screen
-// (components/Glow.tsx) fades into `bg` (D77).
+// Black and grey, nothing else. Pure black behind everything; depth comes from a hair-thin
+// see-through white outline (`line`) around covers, cards and bars, and from glass bars (D79).
 export const c = {
-  bg: '#0d0d0d',
-  /** The glow's lightest grey, also every header's colour. Same value in scripts/make_glow.py. */
-  glow: '#2c2c2c',
-  // See-through whites, so cards sit on the glow instead of cutting dark holes in it.
-  surface: 'rgba(255,255,255,0.06)',
-  raised: 'rgba(255,255,255,0.10)',
-  border: 'rgba(255,255,255,0.14)',
-  /** Solid: sheets, pop-ups and the mini player, which lie over other content. */
-  sheet: '#1f1f1f',
-  bar: '#2a2a2a',
-  text: '#e6e6e6',
+  bg: '#000000',
+  surface: 'rgba(255,255,255,0.07)',
+  raised: 'rgba(255,255,255,0.12)',
+  border: 'rgba(255,255,255,0.16)',
+  /** The thin outline: on covers, cards, sheets and bars. */
+  line: 'rgba(255,255,255,0.18)',
+  /** Solid: sheets and pop-ups, which lie over other content. */
+  sheet: '#161617',
+  /** Bars on phones without glass (before iOS 26). */
+  bar: '#1c1c1e',
+  text: '#f2f2f2',
   muted: '#9a9a9a',
   faint: '#717171',
   accent: '#cfcfcf',
@@ -36,8 +36,11 @@ export const type = {
   sub: { color: c.muted, fontSize: 12 },
 } satisfies Record<string, TextStyle>;
 
+/** The thin outline for cards and panels. Covers draw it on top of the image (Thumb). */
+export const outline = { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line, borderCurve: 'continuous' } satisfies ViewStyle;
+
 /** Every sheet that slides up from the bottom. */
 export const sheet = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  panel: { backgroundColor: c.sheet, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden' },
+  panel: { ...outline, borderBottomWidth: 0, backgroundColor: c.sheet, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
 });

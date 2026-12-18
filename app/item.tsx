@@ -2,9 +2,11 @@
 // Opening it is one page request (cached 6 h). Play adds no request of its own: the player
 // then makes the single playlist probe.
 
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Link, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import TrackPlayer, { State, usePlaybackState } from 'react-native-track-player';
+import { openPlayer } from '../src/components/panelStore';
 import { Comments } from '../src/components/Comments';
 import { Description } from '../src/components/Description';
 import { ErrorBanner } from '../src/components/ErrorBanner';
@@ -19,6 +21,7 @@ import { press, tap } from '../src/haptics';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
 import { type CatalogItem, type CatalogLink, completeCheckThenRetry, loadItemPage, type Offline, saveCatalogItem } from '../src/store/catalog';
+import { useBottomSpace } from '../src/components/dock';
 import { useStore } from '../src/store/createStore';
 import { library } from '../src/store/library';
 import { type FavKind, favourites, isFavourite, toggleFavourite } from '../src/store/favourites';
@@ -34,8 +37,9 @@ const TAGS_SHOWN = 10;
 const TRACKS_SHOWN = 8;
 
 export default function ItemScreen() {
-  // thumb: the listing card's image, shown until the page itself is parsed (and if it has none).
-  const { url, thumb: cardThumb } = useLocalSearchParams<{ url: string; thumb?: string }>();
+  const bottom = useBottomSpace(false);
+  // title, thumb: what the card showed, until the page itself is parsed (and if it has none).
+  const { url, thumb: cardThumb, title: cardTitle } = useLocalSearchParams<{ url: string; thumb?: string; title?: string }>();
   const saved = useStore(library, (s) => s.items.find((i) => i.url === url));
   /** In at least one playlist (Recently played doesn't count). */
   const inPlaylist = useStore(library, (s) => (saved ? s.playlists.some((p) => p.itemIds.includes(saved.id)) : false));
@@ -82,7 +86,7 @@ export default function ItemScreen() {
     return () => ctrl.current?.abort();
   }, [load]);
 
-  const title = item?.title ?? saved?.title ?? '';
+  const title = item?.title ?? saved?.title ?? cardTitle ?? '';
   const thumb = item?.thumb ?? saved?.thumb ?? cardThumb;
   const gallery = item?.gallery ?? (thumb ? [thumb] : []);
   const [allTags, setAllTags] = useState(false);
@@ -98,10 +102,16 @@ export default function ItemScreen() {
   /** The track being played, if this work is the one in the player (-1 = not). */
   const playingTrack = usePlayer((p) => (saved && p.itemId === saved.id ? currentChapterIndex(chapters, p.position) : -1));
 
+  /** This work's audio is running: the big button pauses it, like the mini player's. */
+  const playingThis = usePlaybackState().state === State.Playing && playingTrack >= 0;
+
   const play = () => {
     if (!item || !url) return;
-    const lib = saveCatalogItem(url, item);
-    router.navigate(`/player/${lib.id}`);
+    if (playingThis) {
+      tap();
+      return void TrackPlayer.pause();
+    }
+    openPlayer(saveCatalogItem(url, item).id);
   };
   // Opens the "Save to" sheet; saving the work's details costs no request.
   const add = () => {
@@ -115,16 +125,21 @@ export default function ItemScreen() {
   };
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: 48 }}>
+    <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: bottom }}>
       <Stack.Screen options={{ title: '' }} />
       <View style={s.head}>
-        <Thumb
-          uri={thumb}
-          title={title || '?'}
-          style={[s.thumb, { aspectRatio: aspect }]}
-          onAspect={(a) => setAspect(clampAspect(a))}
-          onPress={thumb ? () => setViewer(0) : undefined}
-        />
+        {/* The card's cover lands here when the page grows out of it (D80). */}
+        <Link.AppleZoomTarget>
+          <View style={[s.thumb, { aspectRatio: aspect }]} collapsable={false}>
+            <Thumb
+              uri={thumb}
+              title={title || '?'}
+              style={s.cover}
+              onAspect={(a) => setAspect(clampAspect(a))}
+              onPress={thumb ? () => setViewer(0) : undefined}
+            />
+          </View>
+        </Link.AppleZoomTarget>
         <View style={{ flex: 1 }}>
           {item?.rj || chapters.length > 1 ? (
             <Text style={s.kicker}>
@@ -205,8 +220,8 @@ export default function ItemScreen() {
             <ActivityIndicator color={c.bg} />
           ) : (
             <>
-              <Icon name="play" size={16} color={c.bg} />
-              <Text style={s.playText}>{t('item.play')}</Text>
+              <Icon name={playingThis ? 'pause' : 'play'} size={16} color={c.bg} />
+              <Text style={s.playText}>{playingThis ? t('mini.pause') : t('item.play')}</Text>
             </>
           )}
         </Pressable>
@@ -313,7 +328,8 @@ function FavStar({ kind, link }: { kind: FavKind; link: CatalogLink }) {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   head: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
-  thumb: { width: 152, borderRadius: coverRadius },
+  thumb: { width: 152 },
+  cover: { width: '100%', height: '100%', borderRadius: coverRadius },
   kicker: { color: c.muted, fontSize: 12, marginBottom: 6, fontVariant: ['tabular-nums'] },
   meta: { marginTop: 18, gap: 6 },
   metaRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },

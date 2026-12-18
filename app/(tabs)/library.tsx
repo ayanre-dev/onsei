@@ -10,11 +10,12 @@ import { cardStyles } from '../../src/components/Listing';
 import { playlistName } from '../../src/components/PlaylistSheet';
 import { Thumb } from '../../src/components/Thumb';
 import { Icon } from '../../src/components/Icon';
+import { useBottomSpace } from '../../src/components/dock';
 import { useStore } from '../../src/store/createStore';
 import { addPlaylist, library, removePlaylist, renamePlaylistById } from '../../src/store/library';
 import { type Playlist, coverOf } from '../../src/store/playlists';
 import type { Item } from '../../src/types';
-import { c, pad, radius, type } from '../../src/theme';
+import { c, outline, pad, radius, type } from '../../src/theme';
 import { getLang, useT } from '../../src/i18n';
 import { press } from '../../src/haptics';
 import { stats } from '../../src/store/stats';
@@ -52,6 +53,7 @@ function StatsStrip() {
 }
 
 export default function Library() {
+  const bottom = useBottomSpace(true);
   const items = useStore(library, (s) => s.items);
   const playlists = useStore(library, (s) => s.playlists);
   const t = useT();
@@ -108,7 +110,7 @@ export default function Library() {
         data={tiles}
         numColumns={2}
         keyExtractor={(tile) => tile.id}
-        contentContainerStyle={{ paddingHorizontal: pad - 6, paddingBottom: 40 }}
+        contentContainerStyle={{ paddingHorizontal: pad - 6, paddingBottom: bottom }}
         ListHeaderComponent={
           <>
             <StatsStrip />
@@ -162,6 +164,7 @@ export default function Library() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   statsStrip: {
+    ...outline,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -174,6 +177,7 @@ const s = StyleSheet.create({
   statsTitle: { ...type.body, fontWeight: '600' },
   statsLine: { color: c.muted, fontSize: 13, marginTop: 2 },
   newBtn: {
+    ...outline,
     margin: 6,
     marginTop: 6,
     marginBottom: 12,
