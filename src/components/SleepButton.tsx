@@ -7,6 +7,7 @@ import { cancelSleep, startSleepChapter, startSleepMinutes, useSleep } from '../
 import { fmtCountdown } from '../player/sleepMath';
 import { c, pad, radius } from '../theme';
 import { t, useT } from '../i18n';
+import { Icon } from './Icon';
 
 const MINUTES = [15, 30, 45, 60, 90, 120];
 
@@ -32,12 +33,14 @@ export function SleepButton({ hasChapters, disabled }: { hasChapters: boolean; d
   return (
     <>
       <Pressable
-        style={[s.button, sleep.mode !== 'off' && s.buttonOn, disabled && { opacity: 0.4 }]}
+        style={[s.button, disabled && { opacity: 0.3 }]}
         onPress={() => setOpen(true)}
         disabled={disabled}
-        accessibilityLabel={t('sleep.title')}
+        hitSlop={8}
+        accessibilityLabel={label ?? t('sleep.title')}
       >
-        <Text style={[s.buttonText, sleep.mode !== 'off' && { color: c.bg }]}>{label ?? t('sleep.title')}</Text>
+        <Icon name={sleep.mode !== 'off' ? 'sleepOn' : 'sleep'} size={21} />
+        {sleep.remaining != null ? <Text style={s.left}>{fmtCountdown(sleep.remaining)}</Text> : null}
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
@@ -68,20 +71,16 @@ export function SleepButton({ hasChapters, disabled }: { hasChapters: boolean; d
 
 const s = StyleSheet.create({
   button: {
-    alignSelf: 'center',
-    marginTop: 18,
-    paddingHorizontal: 16,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: c.border,
+    // Same width as the tracks button on the other side, so Save sits in the middle.
+    minWidth: 72,
+    height: 44,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
   },
-  buttonOn: { backgroundColor: c.text, borderColor: c.text },
-  buttonText: { color: c.text, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  left: { color: c.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
-  sheet: { backgroundColor: c.surface, padding: pad, borderTopLeftRadius: 16, borderTopRightRadius: 16, gap: 10 },
+  sheet: { backgroundColor: c.surface, padding: pad, borderTopLeftRadius: 22, borderTopRightRadius: 22, gap: 10 },
   sheetTitle: { color: c.text, fontSize: 17, fontWeight: '600' },
   sheetHint: { color: c.muted, fontSize: 13, marginBottom: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

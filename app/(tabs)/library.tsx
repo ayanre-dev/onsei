@@ -1,7 +1,7 @@
 // Library (D61): playlists as a 2-column grid, the same size as Browse's works. Each cover is the
 // most recently added work (through the censor); empty lists show their first letter.
-// "Listen later" is always first, then "Recently played" (once something was played), then the
-// person's own playlists. Playlists are created, renamed and deleted only here. No requests.
+// "Listen later" is always first, then the person's own playlists. The automatic lists (Recently
+// played, Based on your taste) are on Home (D76). Playlists are created, renamed and deleted only here. No requests.
 
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
@@ -9,11 +9,10 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { cardStyles } from '../../src/components/Listing';
 import { playlistName } from '../../src/components/PlaylistSheet';
 import { Thumb } from '../../src/components/Thumb';
-import { TASTE_ID, useTastePicks } from '../../src/components/useTastePicks';
-import { TASTE_MIN } from '../../src/store/tasteMath';
+import { Icon } from '../../src/components/Icon';
 import { useStore } from '../../src/store/createStore';
 import { addPlaylist, library, removePlaylist, renamePlaylistById } from '../../src/store/library';
-import { type Playlist, RECENT_ID, coverOf } from '../../src/store/playlists';
+import { type Playlist, coverOf } from '../../src/store/playlists';
 import type { Item } from '../../src/types';
 import { c, pad, radius } from '../../src/theme';
 import { getLang, useT } from '../../src/i18n';
@@ -47,7 +46,7 @@ function StatsStrip() {
           {sum.all > 0 ? t('stats.strip', { week: dur(sum.week), today: dur(sum.today) }) : t('stats.stripEmpty')}
         </Text>
       </View>
-      <Text style={s.statsLine}>›</Text>
+      <Icon name="chevron" size={14} color={c.muted} weight="semibold" />
     </Pressable>
   );
 }
@@ -55,21 +54,11 @@ function StatsStrip() {
 export default function Library() {
   const items = useStore(library, (s) => s.items);
   const playlists = useStore(library, (s) => s.playlists);
-  const recent = useStore(library, (s) => s.recent);
-  const picks = useTastePicks();
   const t = useT();
 
   const tiles: Tile[] = [];
   for (const p of playlists) {
     tiles.push({ id: p.id, name: playlistName(p, t), count: p.itemIds.length, cover: coverOf(p.itemIds, items), ...(p.system ? {} : { own: p }) });
-    if (p.system === 'later') {
-      if (recent.length) tiles.push({ id: RECENT_ID, name: t('pl.recent'), count: recent.length, cover: coverOf(recent, items) });
-      // Shown once it has enough to be useful (D64). Automatic: no rename, delete or menu.
-      if (picks.length >= TASTE_MIN) {
-        const cover = picks.find((x) => x.thumb);
-        tiles.push({ id: TASTE_ID, name: t('taste.name'), count: picks.length, ...(cover ? { cover: { thumb: cover.thumb } } : {}) });
-      }
-    }
   }
 
   const create = () =>
@@ -124,6 +113,7 @@ export default function Library() {
           <>
             <StatsStrip />
             <Pressable style={({ pressed }) => [s.newBtn, pressed && { backgroundColor: c.raised }]} onPress={create}>
+              <Icon name="plus" size={16} weight="semibold" />
               <Text style={s.newText}>{t('pl.new')}</Text>
             </Pressable>
           </>
@@ -155,7 +145,9 @@ export default function Library() {
                 </View>
                 {menu ? (
                   <Pressable onPress={menu} hitSlop={10} accessibilityLabel={t('pl.options')}>
-                    <Text style={s.more}>⋯</Text>
+                    <View style={s.more}>
+                      <Icon name="more" size={18} color={c.muted} />
+                    </View>
                   </Pressable>
                 ) : null}
               </View>
@@ -183,17 +175,18 @@ const s = StyleSheet.create({
   statsLine: { color: c.muted, fontSize: 13, marginTop: 2 },
   newBtn: {
     margin: 6,
-    marginTop: 12,
-    marginBottom: 8,
-    paddingVertical: 12,
+    marginTop: 6,
+    marginBottom: 12,
+    height: 46,
+    flexDirection: 'row',
+    gap: 8,
     borderRadius: radius,
     backgroundColor: c.surface,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   newText: { color: c.text, fontSize: 15, fontWeight: '600' },
   labelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   count: { color: c.muted, fontSize: 12, marginTop: 2 },
-  more: { color: c.muted, fontSize: 20, lineHeight: 22, marginTop: 4, paddingHorizontal: 2 },
+  more: { marginTop: 8 },
 });

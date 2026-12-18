@@ -11,7 +11,10 @@ import { ErrorBanner } from '../src/components/ErrorBanner';
 import { GalleryStrip, GalleryViewer } from '../src/components/Gallery';
 import { OfflineNote } from '../src/components/OfflineNote';
 import { PlaylistSheet } from '../src/components/PlaylistSheet';
-import { showFullTitle } from '../src/components/FullTitle';
+import { TrackRow, trackLength } from '../src/components/TrackRow';
+import { Icon } from '../src/components/Icon';
+import { currentChapterIndex } from '../src/player/seek';
+import { usePlayer } from '../src/player/state';
 import { press, tap } from '../src/haptics';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
@@ -20,20 +23,15 @@ import { useStore } from '../src/store/createStore';
 import { library } from '../src/store/library';
 import { type FavKind, favourites, isFavourite, toggleFavourite } from '../src/store/favourites';
 import { MAX_PICKED, pickTagLink, tags as tagStore } from '../src/store/tags';
-import { c, pad, radius } from '../src/theme';
+import { c, coverRadius, pad, radius, type } from '../src/theme';
 import { useT } from '../src/i18n';
 import { settings } from '../src/store/settings';
 
 /** Tags shown before "+N more". */
 const TAGS_SHOWN = 10;
 
-const fmt = (sec: number) => {
-  const s = Math.max(0, Math.floor(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-};
+/** Tracks shown before "Show all". */
+const TRACKS_SHOWN = 8;
 
 export default function ItemScreen() {
   // thumb: the listing card's image, shown until the page itself is parsed (and if it has none).
@@ -96,6 +94,9 @@ export default function ItemScreen() {
   const pickedSlugs = new Set(tags.filter((t) => picked.some((p) => t.url.toLowerCase().includes(`/tag/${p.slug}/`))).map((t) => t.url));
   const shownTags = allTags ? tags : tags.slice(0, TAGS_SHOWN);
   const chapters = item?.chapters ?? saved?.chapters ?? [];
+  const [allTracks, setAllTracks] = useState(false);
+  /** The track being played, if this work is the one in the player (-1 = not). */
+  const playingTrack = usePlayer((p) => (saved && p.itemId === saved.id ? currentChapterIndex(chapters, p.position) : -1));
 
   const play = () => {
     if (!item || !url) return;
@@ -116,7 +117,7 @@ export default function ItemScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: pad, paddingBottom: 48 }}>
       <Stack.Screen options={{ title: '' }} />
-      <View>
+      <View style={s.head}>
         <Thumb
           uri={thumb}
           title={title || '?'}
@@ -124,28 +125,26 @@ export default function ItemScreen() {
           onAspect={(a) => setAspect(clampAspect(a))}
           onPress={thumb ? () => setViewer(0) : undefined}
         />
-        {item?.rj ? (
-          <View style={s.rj} pointerEvents="none">
-            <Text style={s.rjText}>{item.rj}</Text>
-          </View>
-        ) : null}
-      </View>
-
-      {gallery.length > 1 ? (
-        <View style={{ marginTop: 10 }}>
-          <GalleryStrip images={gallery} title={title || '?'} onOpen={setViewer} />
+        <View style={{ flex: 1 }}>
+          {item?.rj || chapters.length > 1 ? (
+            <Text style={s.kicker}>
+              {[item?.rj, chapters.length > 1 ? t('prog.tracks', { n: chapters.length }) : null].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+          {title ? (
+            <Text style={s.title} selectable>
+              {title}
+            </Text>
+          ) : (
+            <>
+              <View style={[s.bar, { width: '90%' }]} />
+              <View style={[s.bar, { width: '60%', marginTop: 10 }]} />
+            </>
+          )}
         </View>
-      ) : null}
+      </View>
       <GalleryViewer images={gallery} title={title || '?'} start={viewer} onClose={() => setViewer(null)} />
       <PlaylistSheet itemId={sheetFor} onClose={() => setSheetFor(null)} />
-
-      {title ? (
-        <Text style={s.title} selectable>
-          {title}
-        </Text>
-      ) : (
-        <View style={[s.bar, { width: '70%', marginTop: 16 }]} />
-      )}
 
       {item?.circle || item?.cv ? (
         <View style={s.meta}>
@@ -188,6 +187,63 @@ export default function ItemScreen() {
         </View>
       ) : null}
 
+      {item?.offlineCopy != null && (
+        <View style={{ marginTop: 12 }}>
+          <OfflineNote savedAt={item.offlineCopy} />
+        </View>
+      )}
+
+      {error && (
+        <View style={{ marginTop: 12 }}>
+          <ErrorBanner error={error} onRetry={() => load()} onCheck={check} />
+        </View>
+      )}
+
+      <View style={s.actions}>
+        <Pressable style={[s.play, !item && s.disabled]} onPress={play} disabled={!item}>
+          {loading && !item ? (
+            <ActivityIndicator color={c.bg} />
+          ) : (
+            <>
+              <Icon name="play" size={16} color={c.bg} />
+              <Text style={s.playText}>{t('item.play')}</Text>
+            </>
+          )}
+        </Pressable>
+        <Pressable style={[s.secondary, !item && s.disabled]} onPress={add} disabled={!item}>
+          <Icon name={inPlaylist ? 'saved' : 'save'} size={16} />
+          <Text style={s.secondaryText}>{inPlaylist ? t('item.inLibrary') : t('item.addToLibrary')}</Text>
+        </Pressable>
+      </View>
+
+      <Text style={s.section}>{t('player.tracks')}</Text>
+      {chapters.length > 1 ? (
+        <View style={s.tracks}>
+          {(allTracks ? chapters : chapters.slice(0, TRACKS_SHOWN)).map((ch, i) => (
+            <TrackRow
+              key={`${ch.start}-${i}`}
+              chapter={ch}
+              index={i}
+              length={trackLength(chapters, i, saved?.duration)}
+              active={i === playingTrack}
+            />
+          ))}
+          {chapters.length > TRACKS_SHOWN ? (
+            <Pressable style={s.allTracks} onPress={() => setAllTracks((v) => !v)}>
+              <Text style={s.allTracksText}>{allTracks ? t('showLess') : t('item.allTracks', { n: chapters.length })}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : (
+        <Text style={s.hint}>{item ? t('item.noChapters') : ' '}</Text>
+      )}
+
+      {gallery.length > 1 ? (
+        <View style={{ marginTop: 28 }}>
+          <GalleryStrip images={gallery} title={title || '?'} onOpen={setViewer} />
+        </View>
+      ) : null}
+
       {showTags && tags.length ? (
         <View style={s.tags}>
           {shownTags.map((tag) => (
@@ -218,55 +274,12 @@ export default function ItemScreen() {
       ) : null}
       {showTags && tags.length ? <Text style={s.tagHint}>{addedNote ?? t('item.tagHint')}</Text> : null}
 
-      {item?.offlineCopy != null && (
-        <View style={{ marginTop: 12 }}>
-          <OfflineNote savedAt={item.offlineCopy} />
-        </View>
-      )}
-
-      {error && (
-        <View style={{ marginTop: 12 }}>
-          <ErrorBanner error={error} onRetry={() => load()} onCheck={check} />
-        </View>
-      )}
-
-      <View style={s.actions}>
-        <Pressable style={[s.play, !item && s.disabled]} onPress={play} disabled={!item}>
-          {loading && !item ? (
-            <ActivityIndicator color={c.bg} />
-          ) : (
-            <Text style={s.playText}>{t('item.play')}</Text>
-          )}
-        </Pressable>
-        <Pressable style={[s.secondary, !item && s.disabled]} onPress={add} disabled={!item}>
-          <Text style={s.secondaryText}>{inPlaylist ? t('item.inLibrary') : t('item.addToLibrary')}</Text>
-        </Pressable>
-      </View>
-
       {item?.description ? (
         <>
           <Text style={s.section}>{t('item.description')}</Text>
           <Description key={url} blocks={item.description} title={title} />
         </>
       ) : null}
-
-      <Text style={s.section}>{t('item.chapters')}</Text>
-      {chapters.length > 1 ? (
-        chapters.map((ch, i) => (
-          <Pressable
-            key={`${ch.start}-${i}`}
-            style={({ pressed }) => [s.chapter, pressed && { opacity: 0.6 }]}
-            onLongPress={() => showFullTitle(ch.title === 'Full track' ? t('fullTrack') : ch.title)}
-          >
-            <Text style={s.chTime}>{fmt(ch.start)}</Text>
-            <Text style={s.chTitle} numberOfLines={2}>
-              {ch.title === 'Full track' ? t('fullTrack') : ch.title}
-            </Text>
-          </Pressable>
-        ))
-      ) : (
-        <Text style={s.hint}>{item ? t('item.noChapters') : ' '}</Text>
-      )}
 
       {item ? (
         <>
@@ -292,31 +305,23 @@ function FavStar({ kind, link }: { kind: FavKind; link: CatalogLink }) {
       hitSlop={8}
       accessibilityLabel={on ? t('item.favRemove') : t('item.favAdd')}
     >
-      <Text style={[s.star, on && s.starOn]}>{on ? '★' : '☆'}</Text>
+      <Icon name={on ? 'starOn' : 'star'} size={13} color={on ? c.text : c.faint} />
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
-  thumb: { width: '100%', borderRadius: radius },
-  rj: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-  },
-  rjText: { color: c.text, fontSize: 12, fontWeight: '600', letterSpacing: 0.5, fontVariant: ['tabular-nums'] },
-  meta: { marginTop: 10, gap: 4 },
+  head: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
+  thumb: { width: 152, borderRadius: coverRadius },
+  kicker: { color: c.muted, fontSize: 12, marginBottom: 6, fontVariant: ['tabular-nums'] },
+  meta: { marginTop: 18, gap: 6 },
   metaRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   metaLabel: { color: c.muted, fontSize: 13, width: 48, lineHeight: 20 },
   metaValues: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   metaValue: { color: c.accent, fontSize: 13, lineHeight: 20 },
   link: { color: c.text, textDecorationLine: 'underline', textDecorationColor: c.faint },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 28 },
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -325,23 +330,23 @@ const s = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 14,
     backgroundColor: c.raised,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.raised,
+    borderWidth: 1,
     maxWidth: '100%',
   },
   tagMore: { backgroundColor: c.surface },
   linkStar: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  star: { color: c.faint, fontSize: 13, lineHeight: 20 },
-  starOn: { color: c.text },
   tagPicked: { borderColor: c.accent },
   tagHint: { color: c.faint, fontSize: 12, marginTop: 8 },
   tagText: { color: c.accent, fontSize: 12, flexShrink: 1 },
-  title: { color: c.text, fontSize: 20, fontWeight: '600', marginTop: 16, lineHeight: 26 },
+  title: { color: c.text, fontSize: 17, fontWeight: '700', lineHeight: 23 },
   bar: { height: 14, borderRadius: 4, backgroundColor: c.surface },
   actions: { flexDirection: 'row', gap: 10, marginTop: 20 },
   play: {
     flex: 1,
     height: 48,
+    flexDirection: 'row',
+    gap: 8,
     borderRadius: radius,
     backgroundColor: c.text,
     alignItems: 'center',
@@ -351,6 +356,8 @@ const s = StyleSheet.create({
   secondary: {
     flex: 1,
     height: 48,
+    flexDirection: 'row',
+    gap: 8,
     borderRadius: radius,
     backgroundColor: c.raised,
     alignItems: 'center',
@@ -358,22 +365,9 @@ const s = StyleSheet.create({
   },
   secondaryText: { color: c.text, fontSize: 15 },
   disabled: { opacity: 0.4 },
-  section: {
-    color: c.muted,
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginTop: 28,
-    marginBottom: 6,
-  },
-  chapter: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomColor: c.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  chTime: { color: c.muted, fontVariant: ['tabular-nums'], width: 64 },
-  chTitle: { color: c.text, flex: 1 },
+  section: { ...type.title, fontSize: 18, marginTop: 32, marginBottom: 8 },
+  tracks: { marginHorizontal: -8 },
+  allTracks: { height: 44, justifyContent: 'center', paddingHorizontal: 8 },
+  allTracksText: { color: c.accent, fontSize: 14, fontWeight: '600' },
   hint: { color: c.faint, fontSize: 13 },
 });

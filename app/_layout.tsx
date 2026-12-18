@@ -16,6 +16,7 @@ import { tags } from '../src/store/tags';
 import { loadFavourites } from '../src/store/favourites';
 import { loadTaste } from '../src/store/taste';
 import { loadStats } from '../src/store/stats';
+import { loadHome } from '../src/store/home';
 import { forgetAdMediaLinks, learnFromSavedPages, purgeOldSavedPages } from '../src/store/catalog';
 import { c } from '../src/theme';
 import { useT } from '../src/i18n';
@@ -59,7 +60,7 @@ function WithMiniPlayer({ children }: { children: ReactNode }) {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ flex: 1 }}>{children}</View>
       {hasTrack ? (
-        <View style={{ paddingBottom: insets.bottom, backgroundColor: c.surface }}>
+        <View style={{ paddingTop: 4, paddingHorizontal: 8, paddingBottom: Math.max(8, insets.bottom) }}>
           <MiniPlayer />
         </View>
       ) : null}
@@ -81,7 +82,7 @@ export default function RootLayout() {
       .then(() => ensurePlaylists())
       .then(() => forgetAdMediaLinks());
     // Favourites and taste repair themselves; a failure there must not hold up the app.
-    const extras = Promise.all([loadFavourites(), loadTaste(), loadStats()]).catch((e) => console.warn('startup extras', e));
+    const extras = Promise.all([loadFavourites(), loadTaste(), loadStats(), loadHome()]).catch((e) => console.warn('startup extras', e));
     Promise.all([settings.load(), libraryReady, tags.load(), extras, net.ready, siteNet.ready, setupPlayer()])
       .catch((e) => console.warn('startup', e))
       // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).

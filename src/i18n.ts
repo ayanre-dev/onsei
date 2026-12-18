@@ -9,6 +9,7 @@ export type Lang = 'ja' | 'en';
 
 const S = {
   // Tabs and navigation
+  'tab.home': ['Home', 'ホーム'],
   'tab.browse': ['Browse', '探す'],
   'tab.library': ['Library', 'ライブラリ'],
   'tab.settings': ['Settings', '設定'],
@@ -135,7 +136,7 @@ const S = {
   'pl.later': ['Listen later', 'あとで聴く'],
   'pl.recent': ['Recently played', '再生履歴'],
   'pl.count': ['{n} works', '{n}作品'],
-  'pl.new': ['＋ New playlist', '＋ 新しいプレイリスト'],
+  'pl.new': ['New playlist', '新しいプレイリスト'],
   'pl.newTitle': ['New playlist', '新しいプレイリスト'],
   'pl.nameHint': ['Name', '名前'],
   'pl.create': ['Create', '作成'],
@@ -158,9 +159,20 @@ const S = {
   'prog.tracks': ['{n} tracks', '{n}トラック'],
   'prog.left': ['{time} left', '残り {time}'],
 
+  // Home (D76)
+  'home.continue': ['Continue listening', '続きから聴く'],
+  'home.picks': ['Picked for you', 'あなたへのおすすめ'],
+  'home.fit': ['Fits your taste', '好みに合いそう'],
+  'home.similar': ['Similar to works you listened to', '聴いた作品に近い'],
+  'home.saved': ['Saved, not finished yet', '保存したまま'],
+  'home.again': ['Listen again', 'もう一度聴く'],
+  'home.opened': ['You looked at this before', '前に見た作品'],
+  'home.empty': ['Works you play and save show up here.', '再生した作品や保存した作品がここに表示されます。'],
+  'home.toBrowse': ['Find something', '作品を探す'],
+
   // Browse
   'browse.noSite': ['No site configured.', 'サイトが設定されていません。'],
-  'browse.home': ['Home', 'ホーム'],
+  'browse.home': ['New', '新着'],
   'browse.search': ['Search works', '作品を検索'],
   'browse.tagLimit': ['Up to {n} tags per search.', 'タグは1回の検索で{n}つまでです。'],
   'sort.recent': ['Newest', '新着'],
@@ -241,7 +253,7 @@ const S = {
   'item.favRemove': ['Remove from favourites', 'お気に入りから外す'],
   'item.moreTags': ['+{n} more', '他 {n} 件'],
   'item.tagHint': ['Tap a tag to see its works · long-press to add it to search', 'タップでタグの作品一覧・長押しで検索に追加'],
-  'item.play': ['▶  Play', '▶  再生'],
+  'item.play': ['Play', '再生'],
   'item.inLibrary': ['Saved', '保存済み'],
   'item.addToLibrary': ['Save', '保存'],
   'item.description': ['Description', '作品説明'],
@@ -268,11 +280,16 @@ const S = {
   'ago.days': ['{n} days ago', '{n}日前'],
 
   // Player and mini player
+  'player.title': ['Now playing', '再生中'],
+  'player.tracks': ['Tracks', 'トラック'],
+  'item.allTracks': ['Show all {n} tracks', '{n}トラックをすべて表示'],
   'mini.stopped': ['Playback stopped. Tap to retry', '再生が停止しました。タップで再試行'],
   'mini.playing': ['Playing', '再生中'],
   'mini.paused': ['Paused', '一時停止中'],
   'mini.pause': ['Pause', '一時停止'],
   'mini.play': ['Play', '再生'],
+  'mini.previous': ['Previous track', '前のトラック'],
+  'mini.next': ['Next track', '次のトラック'],
   'mini.now': ['Now playing: {title}', '再生中：{title}'],
 
   // Sleep timer

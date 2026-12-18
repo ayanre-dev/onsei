@@ -1,269 +1,281 @@
-// Browse: the site's menu, search and a 2-column grid, rendered natively from parsed HTML.
-// One page request per user action. The next page loads only after the person scrolls to the
-// end and the previous load has finished; nothing is prefetched.
+// Home (D76): carry on with the last work, a different "Picked for you" every time, Recently
+// played and Listen later. Everything is already on the phone: this screen never loads a site
+// page. Only covers on screen are loaded, through the censor like everywhere else.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { onBrowseTabPress } from '../../src/components/browseTab';
-import { ListingView, useListing } from '../../src/components/Listing';
-import { type CatalogMenuEntry, hasCatalog, homeUrl, searchUrl } from '../../src/store/catalog';
+import { FlashList } from '@shopify/flash-list';
+import { router } from 'expo-router';
+import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { showFullTitle } from '../../src/components/FullTitle';
+import { Icon } from '../../src/components/Icon';
+import { openItem } from '../../src/components/ItemRow';
+import { THUMB_ASPECT, Thumb } from '../../src/components/Thumb';
+import { onHomeTabPress } from '../../src/components/browseTab';
+import { TASTE_ID, useTastePicks } from '../../src/components/useTastePicks';
+import { tap } from '../../src/haptics';
+import { type TextKey, useT } from '../../src/i18n';
+import { listenProgress } from '../../src/player/sleepMath';
 import { useStore } from '../../src/store/createStore';
-import { type Favourite, favourites } from '../../src/store/favourites';
-import { chipOrder } from '../../src/store/favouritesMath';
-import {
-  MAX_PICKED,
-  type PickResult,
-  canStackTags,
-  clearPicked,
-  isPicked,
-  pickTag,
-  pickTagLink,
-  stackedUrl,
-  suggestTags,
-  tags,
-  unpickTag,
-} from '../../src/store/tags';
-import { c, pad, radius } from '../../src/theme';
-import { useT } from '../../src/i18n';
+import { NEW_MIX_AFTER_MS, continueItem, home, newMix, topUpMix } from '../../src/store/home';
+import type { HomePick, PickKind } from '../../src/store/homeMath';
+import { library } from '../../src/store/library';
+import { LATER_ID, RECENT_ID, itemsOf } from '../../src/store/playlists';
+import { settings } from '../../src/store/settings';
+import { taste } from '../../src/store/taste';
+import { TASTE_MIN } from '../../src/store/tasteMath';
+import { c, coverRadius, pad, radius, type } from '../../src/theme';
+import type { Item } from '../../src/types';
 
-export default function Browse() {
-  const state = useListing(homeUrl);
-  const { load, abort, current, menu } = state;
-  const [query, setQuery] = useState('');
-  const [focused, setFocused] = useState(false);
+const ROW_MAX = 12;
+const GAP = 12;
+const SMALL_W = 148;
+const WHY: Record<PickKind, TextKey> = {
+  fit: 'home.fit',
+  similar: 'home.similar',
+  saved: 'home.saved',
+  again: 'home.again',
+  opened: 'home.opened',
+};
+
+const openList = (id: string) => router.push({ pathname: '/playlist', params: { id } });
+
+export default function Home() {
   const t = useT();
-  const picked = useStore(tags, (s) => s.picked);
-  // Re-read when the known list changes (tags learned from an item just opened).
-  const known = useStore(tags, (s) => s.known);
-  const suggestions = focused && canStackTags() && known ? suggestTags(query) : [];
-  const favList = useStore(favourites, (s) => s.list);
-  const favChips = useMemo(() => chipOrder(favList), [favList]);
-  /** Shown under the search bar for a few seconds (e.g. the tag limit). */
-  const [note, setNote] = useState<string | null>(null);
-  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showNote = (text: string) => {
-    setNote(text);
-    if (noteTimer.current) clearTimeout(noteTimer.current);
-    noteTimer.current = setTimeout(() => setNote(null), 3000);
-  };
-  useEffect(() => () => {
-    if (noteTimer.current) clearTimeout(noteTimer.current);
-  }, []);
-  const tellPick = (r: PickResult) => {
-    if (r === 'full') showNote(t('browse.tagLimit', { n: MAX_PICKED }));
-  };
+  const items = useStore(library, (s) => s.items);
+  const recentIds = useStore(library, (s) => s.recent);
+  const playlists = useStore(library, (s) => s.playlists);
+  const positions = useStore(library, (s) => s.positions);
+  const picks = useStore(home, (s) => s.picks);
+  const works = useStore(taste, (s) => s.works);
+  const tasteList = useTastePicks();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  // Tapping 探す while already on Browse goes home: newest works, search cleared, at the top.
-  // Already there: only scrolls up. The home page usually comes from a saved copy (no request).
-  const goHome = () => {
-    const home = hasCatalog() ? homeUrl() : null;
-    if (!home) return;
-    const atHome = current === home && !query && picked.length === 0;
-    setQuery('');
-    clearPicked();
-    state.scrollToTop();
-    if (!atHome) void load(home, 'replace');
-  };
-  // Re-subscribed each render so it always sees the current list (cheap: one Set add/delete).
-  useEffect(() => onBrowseTabPress(goHome));
-
-  // Opening Browse loads the home listing once (served from cache when fresh).
+  // A new mix when the app opens, when it comes back after a while, and on a Home tab tap.
   useEffect(() => {
-    if (hasCatalog()) void load(homeUrl(), 'replace');
-    return abort;
-  }, [load, abort]);
+    newMix();
+    let leftAt = 0;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') leftAt = Date.now();
+      else if (s === 'active' && leftAt && Date.now() - leftAt > NEW_MIX_AFTER_MS) {
+        leftAt = 0;
+        newMix();
+      }
+    });
+    const off = onHomeTabPress(() => {
+      scroll.current?.scrollTo({ y: 0, animated: true });
+      newMix();
+    });
+    return () => {
+      sub.remove();
+      off();
+    };
+  }, []);
+  // Old works are learned in the background just after startup: fill the row as they arrive.
+  useEffect(() => topUpMix(), [works]);
 
-  if (!hasCatalog()) {
-    return (
-      <View style={s.screen}>
-        <Text style={s.empty}>{t('browse.noSite')}</Text>
-      </View>
-    );
-  }
-
-  /** Stacked tags (+ any text, which may hold "-word" exclusions) or a plain text search. */
-  const search = () => {
-    const q = query.trim();
-    const url = stackedUrl(q) ?? (q ? searchUrl(q) : undefined);
-    if (url) void load(url, 'replace');
-  };
-  const addTag = (tag: { slug: string; label: string }) => {
-    tellPick(pickTag(tag));
-    setQuery('');
-  };
-  /** Favourite voice actor / tag: in or out of the search bar. Nothing loads until Search. */
-  const toggleFavChip = (f: Favourite) => {
-    if (isPicked(picked, f.url)) {
-      const slug = picked.find((p) => isPicked([p], f.url))?.slug;
-      if (slug) unpickTag(slug);
-    } else tellPick(pickTagLink({ label: f.label, url: f.url }));
-  };
-
-  const home = homeUrl();
-  // The site's sections only: its "Sort posts by" entries are the sort row now (D65).
-  const chips: CatalogMenuEntry[] = [
-    { label: t('browse.home'), url: home },
-    ...menu.filter((m) => m.url !== home && !/[?&]orderby=/.test(m.url)),
-  ];
+  const recent = useMemo(() => itemsOf(recentIds, items).slice(0, ROW_MAX), [recentIds, items]);
+  const later = useMemo(
+    () => itemsOf(playlists.find((p) => p.id === LATER_ID)?.itemIds ?? [], items).slice(0, ROW_MAX),
+    [playlists, items],
+  );
+  const next = continueItem(items, recentIds, positions);
 
   return (
-    <View style={s.screen}>
-      <View style={s.searchRow}>
-        <TextInput
-          style={s.input}
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('browse.search')}
-          placeholderTextColor={c.faint}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          onSubmitEditing={search}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+    <ScrollView
+      ref={scroll}
+      style={s.screen}
+      contentContainerStyle={{ paddingTop: 8, paddingBottom: 32, gap: 32 }}
+      refreshControl={
+        <RefreshControl
+          refreshing={false}
+          onRefresh={() => {
+            tap();
+            newMix();
+          }}
+          tintColor={c.muted}
         />
-        {picked.length ? (
-          <View style={s.picked}>
-            {picked.map((tag) => (
-              <Pressable key={tag.slug} style={s.pickedChip} onPress={() => unpickTag(tag.slug)} hitSlop={4}>
-                <Text style={s.pickedText} numberOfLines={1}>
-                  # {tag.label}
-                </Text>
-                <Text style={s.pickedX}>×</Text>
-              </Pressable>
-            ))}
-            <Pressable onPress={search} style={s.go} hitSlop={6}>
-              <Text style={s.goText}>{t('browse.go')}</Text>
-            </Pressable>
-            {picked.length > 1 ? (
-              <Pressable onPress={clearPicked} hitSlop={6}>
-                <Text style={s.clear}>{t('browse.clear')}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
-        {note ? <Text style={s.note}>{note}</Text> : null}
-        {suggestions.length ? (
-          <View style={s.suggest}>
-            {suggestions.map((tag) => (
-              <Pressable key={tag.slug} style={s.suggestRow} onPress={() => addTag(tag)}>
-                <Text style={s.suggestHash}>#</Text>
-                <Text style={s.suggestText} numberOfLines={1}>
-                  {tag.label}
-                </Text>
-                <Text style={s.suggestAdd}>{t('browse.addTag')}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : focused && !query && canStackTags() ? (
-          <Text style={s.tip}>{t('browse.tip')}</Text>
-        ) : null}
-      </View>
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-          {chips.map((m) => {
-            const on = m.url === current;
-            return (
-              <Pressable
-                key={m.url}
-                style={[s.chip, on && s.chipOn]}
-                onPress={() => !on && void load(m.url, 'replace')}
-              >
-                <Text style={[s.chipText, on && s.chipTextOn]} numberOfLines={1}>
-                  {m.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-          {favChips.length ? <View style={s.divider} /> : null}
-          {favChips.map((f) => {
-            // Circles are categories on this site and can't be combined with tags: they open directly.
-            const on = f.kind === 'circle' ? f.url === current : isPicked(picked, f.url);
-            return (
-              <Pressable
-                key={`${f.kind}:${f.key}`}
-                style={[s.chip, on && s.chipOn]}
-                onPress={() => (f.kind === 'circle' ? !on && void load(f.url, 'replace') : toggleFavChip(f))}
-              >
-                <Text style={[s.chipText, on && s.chipTextOn]} numberOfLines={1}>
-                  {f.kind === 'tag' ? `# ${f.label}` : f.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      }
+    >
+      {next ? <Continue item={next} position={positions[next.id] ?? 0} /> : null}
 
-      <ListingView state={state} />
+      {picks.length ? (
+        <Section title={t('home.picks')} onMore={tasteList.length >= TASTE_MIN ? () => openList(TASTE_ID) : undefined}>
+          <PickRow picks={picks} />
+        </Section>
+      ) : null}
+
+      {recent.length ? (
+        <Section title={t('pl.recent')} onMore={() => openList(RECENT_ID)}>
+          <ItemStrip items={recent} />
+        </Section>
+      ) : null}
+
+      {later.length ? (
+        <Section title={t('pl.later')} onMore={() => openList(LATER_ID)}>
+          <ItemStrip items={later} />
+        </Section>
+      ) : null}
+
+      {!next && !picks.length && !recent.length && !later.length ? (
+        <View style={s.empty}>
+          <Text style={s.emptyText}>{t('home.empty')}</Text>
+          <Pressable style={s.emptyBtn} onPress={() => router.navigate('/browse')}>
+            <Text style={s.emptyBtnText}>{t('home.toBrowse')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function Section({ title, onMore, children }: { title: string; onMore?: () => void; children: ReactNode }) {
+  return (
+    <View>
+      <Pressable style={s.head} onPress={onMore} disabled={!onMore} hitSlop={6}>
+        <Text style={type.title}>{title}</Text>
+        {onMore ? <Icon name="chevron" size={14} color={c.muted} weight="bold" /> : null}
+      </Pressable>
+      {children}
     </View>
+  );
+}
+
+/** The last unfinished work: where it stopped, and Play (the one probe the player always makes). */
+function Continue({ item, position }: { item: Item; position: number }) {
+  const t = useT();
+  const progress = listenProgress(position, item.duration, item.chapters?.map((ch) => ch.start));
+  return (
+    <Pressable
+      style={({ pressed }) => [s.cont, pressed && { backgroundColor: c.raised }]}
+      onPress={() => openItem(item)}
+      onLongPress={() => showFullTitle(item.title)}
+    >
+      <Thumb uri={item.thumb} title={item.title} style={s.contThumb} onPress={() => openItem(item)} />
+      <View style={{ flex: 1 }}>
+        <Text style={type.sub}>{t('home.continue')}</Text>
+        <Text style={s.contTitle} numberOfLines={2}>
+          {item.title}
+        </Text>
+        <Text style={[type.sub, s.tabular]} numberOfLines={1}>
+          {progress.label}
+        </Text>
+        {progress.fraction > 0 ? (
+          <View style={s.track}>
+            <View style={[s.fill, { width: `${progress.fraction * 100}%` }]} />
+          </View>
+        ) : null}
+      </View>
+      <Pressable
+        style={({ pressed }) => [s.contPlay, pressed && { opacity: 0.7 }]}
+        onPress={() => {
+          tap();
+          router.push(`/player/${item.id}`);
+        }}
+        hitSlop={8}
+        accessibilityLabel={t('mini.play')}
+      >
+        <Icon name="play" size={18} color={c.bg} />
+      </Pressable>
+    </Pressable>
+  );
+}
+
+function PickRow({ picks }: { picks: HomePick[] }) {
+  const { width } = useWindowDimensions();
+  const w = Math.min(320, Math.round(width * 0.74));
+  const imagesHidden = useStore(settings, (st) => st.thumbCensor >= 100);
+  return (
+    <FlashList
+      // A new mix starts from its first card.
+      key={picks[0].key}
+      horizontal
+      data={picks}
+      keyExtractor={(p) => p.key}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ paddingLeft: pad, paddingRight: pad - GAP }}
+      snapToInterval={w + GAP}
+      decelerationRate="fast"
+      extraData={imagesHidden}
+      renderItem={({ item: p }) => <PickCard pick={p} width={w} imagesHidden={imagesHidden} />}
+    />
+  );
+}
+
+function PickCard({ pick, width, imagesHidden }: { pick: HomePick; width: number; imagesHidden: boolean }) {
+  const t = useT();
+  const open = () => router.push({ pathname: '/item', params: { url: pick.url, ...(pick.thumb ? { thumb: pick.thumb } : {}) } });
+  return (
+    <Pressable
+      style={({ pressed }) => [s.pick, { width }, pressed && { opacity: 0.8 }]}
+      onPress={open}
+      onLongPress={() => showFullTitle(pick.title)}
+    >
+      {/* With images hidden (100 %) a big letter tile says nothing: the title takes the space. */}
+      {imagesHidden ? null : <Thumb uri={pick.thumb} title={pick.title} style={s.pickThumb} onPress={open} />}
+      <View style={[s.pickText, imagesHidden && { height: 168 }]}>
+        <Text style={type.sub}>{t(WHY[pick.kind])}</Text>
+        <Text style={imagesHidden ? s.pickTitleBig : s.pickTitle} numberOfLines={imagesHidden ? 4 : 2}>
+          {pick.title}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function ItemStrip({ items }: { items: Item[] }) {
+  return (
+    <FlashList
+      horizontal
+      data={items}
+      keyExtractor={(i) => i.id}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ paddingLeft: pad, paddingRight: pad - GAP }}
+      renderItem={({ item }) => (
+        <Pressable
+          style={({ pressed }) => [s.small, pressed && { opacity: 0.7 }]}
+          onPress={() => openItem(item)}
+          onLongPress={() => showFullTitle(item.title)}
+        >
+          <Thumb uri={item.thumb} title={item.title} style={s.smallThumb} onPress={() => openItem(item)} />
+          <Text style={[type.card, { marginTop: 8 }]} numberOfLines={1}>
+            {item.title}
+          </Text>
+          <Text style={[type.sub, { marginTop: 2 }]} numberOfLines={1}>
+            {item.artist ?? ' '}
+          </Text>
+        </Pressable>
+      )}
+    />
   );
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg },
-  searchRow: { paddingHorizontal: pad, paddingTop: 8, paddingBottom: 6 },
-  input: {
-    backgroundColor: c.surface,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius,
-    color: c.text,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  picked: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 8 },
-  pickedChip: {
+  tabular: { fontVariant: ['tabular-nums'] },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: pad, marginBottom: 12, alignSelf: 'flex-start' },
+  cont: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingLeft: 10,
-    paddingRight: 8,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: c.text,
-    maxWidth: '100%',
-  },
-  pickedText: { color: c.bg, fontSize: 12, fontWeight: '600', flexShrink: 1 },
-  pickedX: { color: c.bg, fontSize: 14, fontWeight: '700' },
-  go: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, borderColor: c.border, borderWidth: StyleSheet.hairlineWidth },
-  goText: { color: c.text, fontSize: 12, fontWeight: '600' },
-  clear: { color: c.muted, fontSize: 12, paddingHorizontal: 4 },
-  suggest: {
-    marginTop: 6,
-    borderRadius: radius,
+    gap: 14,
+    marginHorizontal: pad,
+    padding: 12,
+    borderRadius: radius + 4,
     backgroundColor: c.surface,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
   },
-  suggestRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomColor: c.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  suggestHash: { color: c.faint, fontSize: 14 },
-  suggestText: { color: c.text, fontSize: 14, flex: 1 },
-  suggestAdd: { color: c.muted, fontSize: 12 },
-  tip: { color: c.faint, fontSize: 12, marginTop: 6, lineHeight: 16 },
-  chips: { paddingHorizontal: pad, paddingVertical: 8, gap: 8, alignItems: 'center' },
-  divider: { width: StyleSheet.hairlineWidth, height: 20, backgroundColor: c.border, marginHorizontal: 2 },
-  note: { color: c.muted, fontSize: 12, marginTop: 6 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    backgroundColor: c.surface,
-    maxWidth: 200,
-  },
-  chipOn: { backgroundColor: c.text, borderColor: c.text },
-  chipText: { color: c.muted, fontSize: 13 },
-  chipTextOn: { color: c.bg, fontWeight: '600' },
-  empty: { color: c.faint, textAlign: 'center', marginTop: 48 },
+  contThumb: { width: 96, height: 72, borderRadius: 10 },
+  contTitle: { color: c.text, fontSize: 15, fontWeight: '600', lineHeight: 20, marginTop: 2, marginBottom: 4 },
+  contPlay: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.text, alignItems: 'center', justifyContent: 'center' },
+  track: { height: 3, borderRadius: 2, backgroundColor: c.border, marginTop: 8, overflow: 'hidden' },
+  fill: { height: 3, backgroundColor: c.accent },
+  pick: { marginRight: GAP, borderRadius: radius + 4, backgroundColor: c.raised, overflow: 'hidden' },
+  pickThumb: { width: '100%', aspectRatio: THUMB_ASPECT },
+  pickText: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, height: 88, justifyContent: 'flex-start', gap: 4 },
+  pickTitle: { color: c.text, fontSize: 16, fontWeight: '600', lineHeight: 21 },
+  pickTitleBig: { color: c.text, fontSize: 20, fontWeight: '700', lineHeight: 27 },
+  small: { width: SMALL_W, marginRight: GAP },
+  smallThumb: { width: SMALL_W, aspectRatio: THUMB_ASPECT, borderRadius: coverRadius },
+  empty: { alignItems: 'center', paddingHorizontal: pad * 2, paddingTop: 96, gap: 20 },
+  emptyText: { color: c.muted, fontSize: 15, lineHeight: 22, textAlign: 'center' },
+  emptyBtn: { backgroundColor: c.text, borderRadius: radius, height: 46, paddingHorizontal: 28, justifyContent: 'center' },
+  emptyBtnText: { color: c.bg, fontSize: 15, fontWeight: '600' },
 });

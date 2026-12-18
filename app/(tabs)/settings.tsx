@@ -279,8 +279,6 @@ const s = StyleSheet.create({
   card: {
     backgroundColor: c.surface,
     borderRadius: radius,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14 },

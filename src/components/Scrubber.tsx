@@ -12,8 +12,21 @@ export const fmtTime = (sec: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 };
 
+const MARKS_MAX = 30;
+
 /** Seeks on release only. Disabled until duration is known. */
-export function Scrubber({ position, duration, buffered = 0 }: { position: number; duration: number; buffered?: number }) {
+export function Scrubber({
+  position,
+  duration,
+  buffered = 0,
+  marks,
+}: {
+  position: number;
+  duration: number;
+  buffered?: number;
+  /** Track starts (seconds), shown as small breaks in the bar. */
+  marks?: number[];
+}) {
   const [drag, setDrag] = useState<number | null>(null);
   const width = useRef(1);
   const left = useRef(0);
@@ -39,6 +52,9 @@ export function Scrubber({ position, duration, buffered = 0 }: { position: numbe
   const frac = enabled ? Math.min(1, shown / duration) : 0;
   const bufFrac = enabled ? Math.min(1, Math.max(0, buffered / duration)) : 0;
 
+  // With very many tracks the breaks would eat the bar: leave them out.
+  const breaks = enabled && marks && marks.length <= MARKS_MAX ? marks.filter((m) => m > 1 && m < duration - 1) : [];
+
   return (
     <View style={{ opacity: enabled ? 1 : 0.4 }}>
       <View
@@ -54,8 +70,11 @@ export function Scrubber({ position, duration, buffered = 0 }: { position: numbe
           {/* Lighter strip: how far ahead the audio is already downloaded. */}
           <View style={[s.buffer, { width: `${bufFrac * 100}%` }]} />
           <View style={[s.fill, { width: `${frac * 100}%` }]} />
+          {breaks.map((m, i) => (
+            <View key={`${i}-${m}`} style={[s.mark, { left: `${(m / duration) * 100}%` }]} />
+          ))}
         </View>
-        <View style={[s.knob, { left: `${frac * 100}%` }]} pointerEvents="none" />
+        <View style={[s.knob, drag != null && s.knobOn, { left: `${frac * 100}%` }]} pointerEvents="none" />
       </View>
       <View style={s.times}>
         <Text style={s.time}>{fmtTime(shown)}</Text>
@@ -66,10 +85,11 @@ export function Scrubber({ position, duration, buffered = 0 }: { position: numbe
 }
 
 const s = StyleSheet.create({
-  hit: { height: 32, justifyContent: 'center' },
-  track: { height: 3, backgroundColor: c.border, borderRadius: 2, overflow: 'hidden' },
-  buffer: { position: 'absolute', left: 0, top: 0, height: 3, backgroundColor: c.faint },
-  fill: { height: 3, backgroundColor: c.accent },
+  hit: { height: 36, justifyContent: 'center' },
+  track: { height: 6, backgroundColor: c.border, borderRadius: 3, overflow: 'hidden' },
+  buffer: { position: 'absolute', left: 0, top: 0, height: 6, backgroundColor: c.faint },
+  fill: { height: 6, backgroundColor: c.text },
+  mark: { position: 'absolute', top: 0, width: 2, height: 6, marginLeft: -1, backgroundColor: c.bg },
   knob: {
     position: 'absolute',
     width: 14,
@@ -78,6 +98,7 @@ const s = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: c.text,
   },
+  knobOn: { transform: [{ scale: 1.5 }] },
   times: { flexDirection: 'row', justifyContent: 'space-between' },
   time: { color: c.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
 });

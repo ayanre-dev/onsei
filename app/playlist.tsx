@@ -125,9 +125,7 @@ const s = StyleSheet.create({
   inputRow: { flexDirection: 'row', gap: 8, padding: pad },
   input: {
     flex: 1,
-    backgroundColor: c.surface,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: c.raised,
     borderRadius: radius,
     color: c.text,
     paddingHorizontal: 12,
@@ -141,12 +139,10 @@ const s = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     paddingHorizontal: pad,
-    paddingVertical: 14,
-    borderBottomColor: c.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 8,
   },
-  rowThumb: { width: 72, height: 54, borderRadius: 6 },
-  rowTitle: { color: c.text, fontSize: 16, flex: 1 },
+  rowThumb: { width: 96, height: 72, borderRadius: 10 },
+  rowTitle: { color: c.text, fontSize: 15, lineHeight: 20, fontWeight: '500', flex: 1 },
 });

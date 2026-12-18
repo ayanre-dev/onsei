@@ -21,7 +21,7 @@ import { useStore } from '../store/createStore';
 import { settings } from '../store/settings';
 import { taste } from '../store/taste';
 import { finishedKeys, workKey } from '../store/tasteMath';
-import { c, pad } from '../theme';
+import { c, coverRadius, pad, type } from '../theme';
 import { ErrorBanner } from './ErrorBanner';
 import { OfflineNote } from './OfflineNote';
 import { THUMB_ASPECT, Thumb } from './Thumb';
@@ -233,7 +233,7 @@ function SortRows({
         {sorts.map((o) => {
           const on = o.key === now.key;
           return (
-            <Pressable key={o.key} onPress={() => pick(o)} hitSlop={4} style={[s.sortChip, on && s.sortChipOn]}>
+            <Pressable key={o.key} onPress={() => pick(o)} hitSlop={4} style={s.sortChip}>
               <Text style={[s.sortText, on && s.sortTextOn]}>{t(`sort.${o.key}`)}</Text>
             </Pressable>
           );
@@ -270,20 +270,19 @@ function Skeleton() {
 }
 
 const s = StyleSheet.create({
-  cell: { flex: 1, margin: 6, minWidth: 0 },
+  cell: { flex: 1, margin: 6, marginBottom: 12, minWidth: 0 },
   dim: { opacity: 0.38 },
   sorts: { paddingBottom: 4 },
   sortsBusy: { opacity: 0.5 },
   sortRow: { paddingHorizontal: pad, gap: 16, alignItems: 'center', paddingVertical: 4 },
-  sortChip: { paddingVertical: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  sortChipOn: { borderBottomColor: c.text },
-  sortText: { color: c.muted, fontSize: 14 },
-  sortTextOn: { color: c.text, fontWeight: '600' },
+  sortChip: { paddingVertical: 4 },
+  sortText: { color: c.faint, fontSize: 15, fontWeight: '600' },
+  sortTextOn: { color: c.text },
   periodChip: { paddingVertical: 2 },
   periodText: { color: c.faint, fontSize: 12 },
   periodTextOn: { color: c.text, fontWeight: '600' },
-  thumb: { width: '100%', aspectRatio: THUMB_ASPECT, borderRadius: 8 },
-  cellTitle: { color: c.text, fontSize: 13, marginTop: 6, lineHeight: 17 },
+  thumb: { width: '100%', aspectRatio: THUMB_ASPECT, borderRadius: coverRadius },
+  cellTitle: { ...type.card, marginTop: 8 },
   skeleton: { flexDirection: 'row', flexWrap: 'wrap' },
   skelCell: { width: '50%', padding: 6 },
   bar: { height: 10, borderRadius: 4, backgroundColor: c.surface, marginTop: 8 },

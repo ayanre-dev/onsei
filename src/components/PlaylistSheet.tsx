@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../store/createStore';
 import { library, setItemInPlaylist } from '../store/library';
 import type { Playlist } from '../store/playlists';
-import { c, pad, radius } from '../theme';
+import { c, pad } from '../theme';
 import { useT } from '../i18n';
 import { tap } from '../haptics';
 
@@ -62,10 +62,8 @@ const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     backgroundColor: c.surface,
-    borderTopLeftRadius: radius * 1.6,
-    borderTopRightRadius: radius * 1.6,
-    borderColor: c.border,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
     paddingTop: 8,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: pad, paddingVertical: 12 },

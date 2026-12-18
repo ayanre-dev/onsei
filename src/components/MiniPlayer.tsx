@@ -1,4 +1,4 @@
-// Now-playing bar above the tabs: thumbnail (through the censor), title, play/pause, progress.
+// Now-playing bar above the tabs: thumbnail (through the censor), title, play/pause, next track, progress.
 // Tap opens the full player. Pause/play only talk to the already-loaded track; a failed or
 // unloaded item is reopened through the player screen, never retried from here.
 // Swipe left = next track, right = previous (like music apps: >3 s in goes to the track's start),
@@ -14,14 +14,17 @@ import { currentChapterIndex, nextChapter, previousChapter } from '../player/see
 import { press, tap } from '../haptics';
 import { useStore } from '../store/createStore';
 import { library } from '../store/library';
-import { c, pad } from '../theme';
+import { c } from '../theme';
 import { sleepLabel } from './SleepButton';
 import { useSleep } from '../player/sleep';
+import { Icon } from './Icon';
 import { Thumb } from './Thumb';
 import { showFullTitle } from './FullTitle';
 import { useT } from '../i18n';
 
 export const MINI_PLAYER_HEIGHT = 60;
+/** Room a screen leaves for it: the bar plus the gaps around it. */
+export const MINI_PLAYER_SPACE = MINI_PLAYER_HEIGHT + 12;
 /** How far (px) a swipe must go to skip. */
 const SWIPE_SKIP = 60;
 
@@ -79,55 +82,70 @@ export function MiniPlayer({ style }: { style?: StyleProp<ViewStyle> }) {
   const progress = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
   const bufProgress = duration > 0 ? Math.min(1, Math.max(0, buffered / duration)) : 0;
 
+  const several = chapters.length > 1 && !hasError;
+
   return (
     <View style={[s.bar, style]} {...pan.panHandlers}>
-      <View style={[s.buffer, { width: `${bufProgress * 100}%` }]} />
-      <View style={[s.progress, { width: `${progress * 100}%` }]} />
       <Animated.View style={[s.slide, { transform: [{ translateX: dx }] }]}>
-      <Pressable style={s.main} onPress={open} onLongPress={() => showFullTitle(item.title)} accessibilityLabel={t('mini.now', { title: item.title })}>
-        <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={open} />
-        <View style={{ flex: 1 }}>
-          <Text style={s.title} numberOfLines={1}>
-            {item.title}
-          </Text>
-          <Text style={s.sub} numberOfLines={1}>
-            {chapters.length > 1 && !hasError
-              ? `${t('mini.track', { i: currentChapterIndex(chapters, position) + 1, n: chapters.length })} · `
-              : ''}
-            {hasError ? t('mini.stopped') : buffering ? t('loading') : playing ? t('mini.playing') : t('mini.paused')}
-            {!hasError && sleep ? ` · ${sleep}` : ''}
-          </Text>
-        </View>
-      </Pressable>
+        <Pressable style={s.main} onPress={open} onLongPress={() => showFullTitle(item.title)} accessibilityLabel={t('mini.now', { title: item.title })}>
+          <Thumb uri={item.thumb} title={item.title} style={s.thumb} onPress={open} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.title} numberOfLines={1}>
+              {item.title}
+            </Text>
+            <Text style={s.sub} numberOfLines={1}>
+              {several ? `${t('mini.track', { i: currentChapterIndex(chapters, position) + 1, n: chapters.length })} · ` : ''}
+              {hasError ? t('mini.stopped') : buffering ? t('loading') : playing ? t('mini.playing') : t('mini.paused')}
+              {!hasError && sleep ? ` · ${sleep}` : ''}
+            </Text>
+          </View>
+        </Pressable>
       </Animated.View>
       <Pressable style={s.button} onPress={toggle} hitSlop={8} accessibilityLabel={playing ? t('mini.pause') : t('mini.play')}>
         {buffering && !hasError ? (
-          <ActivityIndicator color={c.muted} />
+          <ActivityIndicator color={c.bg} />
         ) : (
-          <Text style={s.buttonText}>{playing ? t('mini.pause') : t('mini.play')}</Text>
+          <Icon name={hasError ? 'retry' : playing ? 'pause' : 'play'} size={17} color={c.bg} />
         )}
       </Pressable>
+      {several ? (
+        <Pressable
+          style={s.next}
+          onPress={() => {
+            tap();
+            nextChapter();
+          }}
+          disabled={loading}
+          hitSlop={6}
+          accessibilityLabel={t('mini.next')}
+        >
+          <Icon name="next" size={18} />
+        </Pressable>
+      ) : null}
+      <View style={[s.buffer, { width: `${bufProgress * 100}%` }]} pointerEvents="none" />
+      <View style={[s.progress, { width: `${progress * 100}%` }]} pointerEvents="none" />
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  // A raised rounded bar floating over the black; the cover fills its left end (D76).
   bar: {
     height: MINI_PLAYER_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: c.surface,
-    borderTopColor: c.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingRight: pad,
+    backgroundColor: c.raised,
+    borderRadius: 18,
+    overflow: 'hidden',
+    paddingRight: 12,
   },
-  buffer: { position: 'absolute', left: 0, top: 0, height: 2, backgroundColor: c.faint },
-  progress: { position: 'absolute', left: 0, top: 0, height: 2, backgroundColor: c.accent },
+  buffer: { position: 'absolute', left: 0, bottom: 0, height: 2, backgroundColor: c.faint },
+  progress: { position: 'absolute', left: 0, bottom: 0, height: 2, backgroundColor: c.text },
   slide: { flex: 1, height: '100%' },
-  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: pad, height: '100%' },
-  thumb: { width: 56, height: 42, borderRadius: 6 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, height: '100%' },
+  thumb: { width: 80, height: MINI_PLAYER_HEIGHT },
   title: { color: c.text, fontSize: 14, fontWeight: '600' },
   sub: { color: c.muted, fontSize: 12, marginTop: 2 },
-  button: { minWidth: 56, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderColor: c.border, borderWidth: 1, marginLeft: 8 },
-  buttonText: { color: c.text, fontSize: 13, fontWeight: '600' },
+  button: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: c.text, marginLeft: 10 },
+  next: { width: 36, height: 38, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
 });

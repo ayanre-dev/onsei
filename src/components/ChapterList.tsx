@@ -1,49 +1,37 @@
 import { FlashList } from '@shopify/flash-list';
-import { Pressable, StyleSheet, Text } from 'react-native';
 import { currentChapterIndex, guardedSeek } from '../player/seek';
-import { c } from '../theme';
+import { pad } from '../theme';
 import type { Chapter } from '../types';
-import { fmtTime } from './Scrubber';
-import { useT } from '../i18n';
-import { showFullTitle } from './FullTitle';
+import { TrackRow, trackLength } from './TrackRow';
 
-export function ChapterList({ chapters, position }: { chapters: Chapter[]; position: number }) {
-  const active = currentChapterIndex(chapters, position);
-  const t = useT();
+export function ChapterList({
+  chapters,
+  position,
+  duration,
+  disabled,
+}: {
+  chapters: Chapter[];
+  position: number;
+  duration?: number;
+  /** Another work is loaded: a tap must not move that one. */
+  disabled?: boolean;
+}) {
+  const active = disabled ? -1 : currentChapterIndex(chapters, position);
   return (
     <FlashList
       data={chapters}
-      extraData={active}
+      extraData={`${active}|${duration}`}
       keyExtractor={(ch, i) => `${i}-${ch.start}`}
+      contentContainerStyle={{ paddingHorizontal: pad - 8, paddingBottom: 16 }}
       renderItem={({ item, index }) => (
-        <Pressable
-          onPress={() => guardedSeek(item.start)}
-          onLongPress={() => showFullTitle(item.title === 'Full track' ? t('fullTrack') : item.title)}
-          style={({ pressed }) => [s.row, pressed && { backgroundColor: c.raised }]}
-        >
-          <Text style={[s.num, index === active && s.on]}>{index + 1}</Text>
-          <Text style={[s.title, index === active && s.on]} numberOfLines={1}>
-            {item.title === 'Full track' ? t('fullTrack') : item.title}
-          </Text>
-          <Text style={s.time}>{fmtTime(item.start)}</Text>
-        </Pressable>
+        <TrackRow
+          chapter={item}
+          index={index}
+          length={trackLength(chapters, index, duration)}
+          active={index === active}
+          onPress={disabled ? undefined : () => guardedSeek(item.start)}
+        />
       )}
     />
   );
 }
-
-const s = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderBottomColor: c.border,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  num: { color: c.faint, width: 24, fontVariant: ['tabular-nums'] },
-  title: { color: c.muted, flex: 1, fontSize: 15 },
-  on: { color: c.text, fontWeight: '600' },
-  time: { color: c.faint, fontSize: 12, fontVariant: ['tabular-nums'] },
-});
