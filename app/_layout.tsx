@@ -1,4 +1,4 @@
-import { type ErrorBoundaryProps, Stack } from 'expo-router';
+import { DarkTheme, type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
@@ -19,6 +19,11 @@ import { loadHome } from '../src/store/home';
 import { forgetAdMediaLinks, learnFromSavedPages, purgeOldSavedPages } from '../src/store/catalog';
 import { c, radius } from '../src/theme';
 import { useT } from '../src/i18n';
+
+const navigationTheme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: c.bg },
+};
 
 /**
  * A render error anywhere shows this instead of closing the app (release builds have no red box).
@@ -79,22 +84,24 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
       <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: c.bg },
-          headerTintColor: c.text,
-          headerTitleStyle: { color: c.text },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: c.bg },
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
-        <Stack.Screen name="item" options={{ title: '' }} />
-        <Stack.Screen name="list" options={{ title: '' }} />
-        <Stack.Screen name="favourites" options={{ title: t('fav.title') }} />
-        <Stack.Screen name="playlist" options={{ title: '' }} />
-        <Stack.Screen name="stats" options={{ title: '' }} />
-      </Stack>
+      <ThemeProvider value={navigationTheme}>
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: c.bg },
+            headerTintColor: c.text,
+            headerTitleStyle: { color: c.text },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: c.bg },
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('back') }} />
+          <Stack.Screen name="item" options={{ title: '' }} />
+          <Stack.Screen name="list" options={{ title: '' }} />
+          <Stack.Screen name="favourites" options={{ title: t('fav.title') }} />
+          <Stack.Screen name="playlist" options={{ title: '' }} />
+          <Stack.Screen name="stats" options={{ title: '' }} />
+        </Stack>
+      </ThemeProvider>
       {/* The one mini / full player, above every screen (D80). */}
       <PlayerPanel />
       <FullTitleHost />
