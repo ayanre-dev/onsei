@@ -33,8 +33,9 @@ export function Scrubber({
   const last = useSharedValue(0);
   const enabled = duration > 0;
 
+  const secondsAt = (x: number) => Math.max(0, Math.min(1, x / width.get())) * duration;
   const move = (x: number) => {
-    const sec = Math.max(0, Math.min(1, x / width.get())) * duration;
+    const sec = secondsAt(x);
     last.set(sec);
     setDrag(sec);
   };
@@ -45,9 +46,15 @@ export function Scrubber({
     .minDistance(0)
     .onBegin((e) => move(e.x))
     .onUpdate((e) => move(e.x))
-    .onFinalize(() => {
-      guardedSeek(last.get());
-      setDrag(null);
+    .onEnd((_, success) => {
+      if (success) guardedSeek(last.get());
+    })
+    .onFinalize(() => setDrag(null));
+  const tap = Gesture.Tap()
+    .runOnJS(true)
+    .enabled(enabled)
+    .onEnd((e, success) => {
+      if (success) guardedSeek(secondsAt(e.x));
     });
 
   const shown = drag ?? position;
@@ -59,7 +66,7 @@ export function Scrubber({
 
   return (
     <View style={{ opacity: enabled ? 1 : 0.4 }}>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={Gesture.Race(pan, tap)}>
       <View
         style={s.hit}
         collapsable={false}

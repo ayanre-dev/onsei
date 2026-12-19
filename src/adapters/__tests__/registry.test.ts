@@ -17,6 +17,16 @@ it('every adapter policy is at least as strict as the defaults', () => {
   }
 });
 
+it('generic resolve accepts an undecodable filename without changing the URL', async () => {
+  const url = 'https://x.example/100%.mp3';
+  expect(await adapterFor(url).resolve(url, {
+    net: { get: jest.fn() },
+    session: {} as never,
+    transport: 'native',
+    bypassCache: false,
+  })).toEqual({ title: '100%', mediaUrl: url });
+});
+
 it('generic resolve makes no request', async () => {
   const net = { get: jest.fn() };
   const r = await adapterFor('https://x.example/My%20Show.mp3').resolve('https://x.example/My%20Show.mp3', {

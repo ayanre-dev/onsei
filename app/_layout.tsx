@@ -1,7 +1,7 @@
 import { DarkTheme, type ErrorBoundaryProps, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { FullTitleHost } from '../src/components/FullTitle';
 import { PlayerPanel } from '../src/components/PlayerPanel';
@@ -9,6 +9,7 @@ import { net } from '../src/net';
 import { setupPlayer } from '../src/player/setup';
 import { siteNet } from '../src/site';
 import { SiteWebView } from '../src/site/SiteWebView';
+import { applyPendingBackup } from '../src/store/backup';
 import { ensurePlaylists, library } from '../src/store/library';
 import { settings } from '../src/store/settings';
 import { tags } from '../src/store/tags';
@@ -18,7 +19,7 @@ import { loadStats } from '../src/store/stats';
 import { loadHome } from '../src/store/home';
 import { forgetAdMediaLinks, learnFromSavedPages, purgeOldSavedPages } from '../src/store/catalog';
 import { c, radius } from '../src/theme';
-import { useT } from '../src/i18n';
+import { t as translate, useT } from '../src/i18n';
 
 const navigationTheme = {
   ...DarkTheme,
@@ -50,28 +51,55 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 export default function RootLayout() {
   const t = useT();
   const [ready, setReady] = useState(false);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    // Persisted rate-limit state (both clients) must be loaded before any request can be made.
-    // Library fix-ups run only once the library itself has loaded (never on a half-loaded state,
-    // which would be written back over the saved library).
-    const libraryReady = library
-      .load()
-      // The old single Library list becomes "Listen later" (first run of this build only).
-      .then(() => ensurePlaylists())
-      .then(() => forgetAdMediaLinks());
-    // Favourites and taste repair themselves; a failure there must not hold up the app.
-    const extras = Promise.all([loadFavourites(), loadTaste(), loadStats(), loadHome()]).catch((e) => console.warn('startup extras', e));
-    Promise.all([settings.load(), libraryReady, tags.load(), extras, net.ready, siteNet.ready, setupPlayer()])
-      .catch((e) => console.warn('startup', e))
-      // After the page cache has loaded: drop pages saved by a build that read them wrongly (once).
-      .then(() => purgeOldSavedPages())
-      .finally(() => {
-        setReady(true);
-        // In the background once the app is up: zero requests, one work at a time (D64).
-        learnFromSavedPages().catch((e) => console.warn('taste backfill', e));
+    let active = true;
+    void (async () => {
+      // Complete a confirmed restore before any store can read or overwrite imported data.
+      const restored = await applyPendingBackup();
+      if (!active) return;
+      const libraryReady = library.load().then(() => {
+        ensurePlaylists();
+        forgetAdMediaLinks();
       });
-  }, []);
+      // Wait for persisted rate limits and for independent stores, even if one fails to load.
+      const results = await Promise.allSettled([
+        settings.load(), libraryReady, tags.load(), loadFavourites(), loadTaste(), loadStats(),
+        loadHome(), net.ready, siteNet.ready, setupPlayer(),
+      ]);
+      for (const result of results) {
+        if (result.status === 'rejected') console.warn('startup', result.reason);
+      }
+      await purgeOldSavedPages();
+      if (!active) return;
+      setReady(true);
+      if (restored) Alert.alert(translate('backup.restored'));
+      learnFromSavedPages().catch((e) => console.warn('taste backfill', e));
+    })().catch((e) => {
+      console.warn('backup restore', e);
+      if (active) setRestoreFailed(true);
+    });
+    return () => { active = false; };
+  }, [attempt]);
+
+  if (restoreFailed) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 24, gap: 16 }}>
+        <Text style={{ color: c.text, fontSize: 16 }}>{t('backup.startupError')}</Text>
+        <Pressable
+          style={{ alignSelf: 'flex-start', paddingVertical: 8 }}
+          onPress={() => {
+            setRestoreFailed(false);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          <Text style={{ color: c.accent, fontSize: 16 }}>{t('retry')}</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   if (!ready) {
     return (

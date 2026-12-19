@@ -6,7 +6,12 @@ const generic: SiteAdapter = {
   matches: (url) => /^https?:\/\//i.test(url),
   policy: {},
   async resolve(url) {
-    const name = decodeURIComponent(new URL(url).pathname.split('/').pop() || 'Audio');
+    let name = new URL(url).pathname.split('/').pop() || 'Audio';
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      // A server can accept a literal percent sign in a filename.
+    }
     return { title: name.replace(/\.(mp3|m4a|aac|m3u8)$/i, ''), mediaUrl: url };
   },
 };

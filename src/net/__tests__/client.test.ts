@@ -90,6 +90,38 @@ describe('limiter', () => {
   });
 });
 
+describe('cancellation', () => {
+  it('restarts the same URL after the original caller cancels it', async () => {
+    const controller = new AbortController();
+    const { net, fn } = client([ok]);
+    const first = net.get(A, { signal: controller.signal });
+    const original = settle(first);
+    controller.abort();
+    const next = await settle(net.get(A));
+    expect((await original).error.kind).toBe('aborted');
+    expect(next.value?.text).toBe('ok');
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a queued navigation while a request is still running', async () => {
+    const { net, fn } = client([ok]);
+    let unblock!: () => void;
+    const active = net.external(A, {}, () => new Promise<void>((resolve) => { unblock = resolve; }));
+    await jest.advanceTimersByTimeAsync(10);
+    const ctrl = new AbortController();
+    const cancelled = net.external(A, { signal: ctrl.signal }, jest.fn());
+    const outgoing = net.get(A2);
+    const pending = settle(cancelled, 2000);
+    ctrl.abort();
+    expect((await pending).error.kind).toBe('aborted');
+    expect(fn).not.toHaveBeenCalled();
+    unblock();
+    await active;
+    expect((await settle(outgoing)).value?.text).toBe('ok');
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('cache', () => {
   it('fresh entry → no request; stale → conditional request; 304 → cached body', async () => {
     const { net, fn, calls } = client([
@@ -110,6 +142,28 @@ describe('cache', () => {
 });
 
 describe('429 / 5xx / errors', () => {
+  it('applies Retry-After to a different request already queued for the same host', async () => {
+    const { net, calls } = client([{ status: 429, headers: { 'Retry-After': '10' } }, ok]);
+    await settle(Promise.all([net.get(A), net.get(A2)]));
+    expect(calls).toHaveLength(3);
+    expect(calls[1].at - calls[0].at).toBeGreaterThanOrEqual(10_000);
+  });
+
+  it('keeps Retry-After across cancellation and a client restart', async () => {
+    const kv = memoryKV();
+    const first = client([{ status: 429, headers: { 'Retry-After': '10' } }], {}, kv);
+    const controller = new AbortController();
+    const request = first.net.get(A, { signal: controller.signal });
+    const result = settle(request);
+    await jest.advanceTimersByTimeAsync(100);
+    controller.abort();
+    expect((await result).error.kind).toBe('aborted');
+
+    const second = client([ok], {}, kv);
+    await settle(second.net.get(A2));
+    expect(second.calls[0].at - first.calls[0].at).toBeGreaterThanOrEqual(10_000);
+  });
+
   it('honours Retry-After exactly', async () => {
     const { net, calls } = client([{ status: 429, headers: { 'Retry-After': '10' } }, ok]);
     await settle(net.get(A));
@@ -212,6 +266,19 @@ describe('429 / 5xx / errors', () => {
 });
 
 describe('budget', () => {
+  it('shares the last slot between queued requests and browser navigation', async () => {
+    const { net, fn } = client([ok], { userBudget: () => 20 });
+    await net.ready;
+    for (let i = 0; i < 19; i++) net.budget.increment('a.example');
+    const navigate = jest.fn(async () => {});
+    const result = await settle(
+      Promise.allSettled([net.get(A), net.get(A2), net.external(A, {}, navigate)]),
+    );
+    expect(result.value?.map((entry) => entry.status === 'rejected' ? entry.reason.kind : 'sent').sort()).toEqual(['budget', 'budget', 'sent']);
+    expect(net.budget.used('a.example')).toBe(20);
+    expect(fn.mock.calls.length + navigate.mock.calls.length).toBe(1);
+  });
+
   it('stops at the daily limit, counts retries, resets next day', async () => {
     const { net, fn } = client([ok], { userBudget: () => 20 });
     for (let i = 0; i < 20; i++) await settle(net.get(`${A}?${i}`));

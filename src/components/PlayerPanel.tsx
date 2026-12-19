@@ -83,6 +83,7 @@ function Panel({ item }: { item: Item }) {
   /** Finger travel spent on scrolling the track list before it reached its top. */
   const spent = useSharedValue(0);
   const onHead = useSharedValue(true);
+  const dragging = useSharedValue(false);
 
   useEffect(() => {
     shown.set(withSpring(1, SPRING));
@@ -114,6 +115,7 @@ function Panel({ item }: { item: Item }) {
     .failOffsetX([-18, 18])
     .simultaneousWithExternalGesture(list)
     .onStart((e) => {
+      dragging.set(true);
       from.set({ player: at.get(), tracks: tracks.get() });
       spent.set(0);
       onHead.set(e.y < H - tracksH + HEAD);
@@ -129,7 +131,8 @@ function Panel({ item }: { item: Item }) {
       at.set(next.player);
       tracks.set(next.tracks);
     })
-    .onEnd((e) => {
+    .onEnd((e, success) => {
+      if (!success) return;
       const start = from.get();
       if (start.tracks > 0.5 || tracks.get() > 0) {
         const scrolling = start.tracks > 0.5 && !onHead.get() && scrollY.get() > 0;
@@ -142,6 +145,13 @@ function Panel({ item }: { item: Item }) {
       const to = settle(start.player > 0.5, at.get(), at.get() === 1 ? 0 : e.velocityY);
       at.set(withSpring(to, SPRING));
       scheduleOnRN(setOpen, to === 1);
+    })
+    .onFinalize((_, success) => {
+      if (dragging.get() && !success) {
+        at.set(withSpring(open ? 1 : 0, SPRING));
+        tracks.set(withSpring(open && tracksOpen && several ? 1 : 0, SPRING));
+      }
+      dragging.set(false);
     });
   const sideways = Gesture.Pan()
     .withTestId('player-skip')
@@ -151,8 +161,8 @@ function Panel({ item }: { item: Item }) {
     .onUpdate((e) => {
       dx.set(Math.max(-90, Math.min(90, e.translationX * 0.6)));
     })
-    .onEnd((e) => {
-      if (Math.abs(e.translationX) >= SWIPE_SKIP) scheduleOnRN(skip, e.translationX < 0);
+    .onEnd((e, success) => {
+      if (success && Math.abs(e.translationX) >= SWIPE_SKIP) scheduleOnRN(skip, e.translationX < 0);
     })
     .onFinalize(() => {
       dx.set(withSpring(0, SPRING));

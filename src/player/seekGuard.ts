@@ -5,26 +5,24 @@ import { SEEK_MIN_INTERVAL_MS } from '../net/defaults';
  * seek per interval; extra calls collapse into one trailing seek to the latest target.
  * Pure (seek function injected) so it can be unit tested.
  */
-export function createSeekGuard(seekFn: (sec: number) => void, intervalMs = SEEK_MIN_INTERVAL_MS) {
+export function createSeekGuard<T = number>(seekFn: (target: T) => void, intervalMs = SEEK_MIN_INTERVAL_MS) {
   let last = -Infinity;
-  let pending: number | null = null;
+  let pending: T;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  return function guardedSeek(sec: number) {
+  return function guardedSeek(target: T) {
     const wait = last + intervalMs - Date.now();
     if (wait <= 0 && !timer) {
       last = Date.now();
-      seekFn(sec);
+      seekFn(target);
       return;
     }
-    pending = sec;
+    pending = target;
     if (!timer) {
       timer = setTimeout(() => {
         timer = null;
         last = Date.now();
-        const target = pending as number;
-        pending = null;
-        seekFn(target);
+        seekFn(pending);
       }, Math.max(0, wait));
     }
   };

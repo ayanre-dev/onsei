@@ -6,14 +6,9 @@
 import TrackPlayer from 'react-native-track-player';
 import { circuitOpen } from '../errors';
 import { net } from '../net';
-import { getItem } from '../store/library';
-import { player } from './state';
+import { activeStream, player } from './state';
 
-/** Host of the stream that is loaded now, or null. */
-function streamHost(): string | null {
-  const id = player.get().itemId;
-  const url = id ? getItem(id)?.mediaUrl : undefined;
-  if (!url) return null;
+function streamHost(url: string): string | null {
   try {
     return new URL(url).hostname.toLowerCase();
   } catch {
@@ -21,21 +16,30 @@ function streamHost(): string | null {
   }
 }
 
+export function streamError(mediaUrl: string) {
+  const host = streamHost(mediaUrl);
+  const until = host ? net.backoff.openUntil(host) : 0;
+  return host && until ? circuitOpen(host, until) : null;
+}
+
 /** True (and the player shows the breaker countdown) when the stream's host is paused. */
-export function streamBlocked(): boolean {
-  const host = streamHost();
-  if (!host) return false;
-  const until = net.backoff.openUntil(host);
-  if (!until) return false;
-  player.set({ error: circuitOpen(host, until) });
+export function streamBlocked(mediaUrl: string): boolean {
+  const error = streamError(mediaUrl);
+  if (!error) return false;
+  player.set({ error });
   return true;
 }
 
 /** The only way to resume outside loadItem.ts. */
 export async function resumePlayback(): Promise<void> {
-  if (streamBlocked()) {
+  const stream = activeStream(player.get());
+  if (!stream) return;
+  if (streamBlocked(stream.mediaUrl)) {
     await TrackPlayer.pause().catch(() => {});
     return;
   }
   await TrackPlayer.play();
+  if (player.get().error?.kind === 'circuit' && activeStream(player.get()) === stream) {
+    player.set({ error: null });
+  }
 }

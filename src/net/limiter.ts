@@ -1,6 +1,22 @@
 import { aborted } from '../errors';
 import { sleep } from './sleep';
 
+/** Cancelling a waiter releases its own slot without letting others pass the predecessor. */
+async function waitForTurn(previous: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return previous;
+  if (signal.aborted) throw aborted();
+  let cancel!: () => void;
+  const cancelled = new Promise<never>((_, reject) => {
+    cancel = () => reject(aborted());
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+  try {
+    await Promise.race([previous, cancelled]);
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
 /**
  * Per-host serial queue. At most one request per host runs at a time, and each one starts
  * at least `intervalMs + random(0..jitterMs)` after the previous one to that host FINISHED.
@@ -23,10 +39,13 @@ export class Limiter {
     const mine = new Promise<void>((r) => (release = r));
     const tail = prev.then(() => mine);
     this.tails.set(host, tail);
+    void tail.then(() => {
+      if (this.tails.get(host) === tail) this.tails.delete(host);
+    });
 
     let started = false;
     try {
-      await prev;
+      await waitForTurn(prev, signal);
       if (signal?.aborted) throw aborted();
       const last = this.lastEnd.get(host);
       if (last != null) {
@@ -38,7 +57,6 @@ export class Limiter {
     } finally {
       if (started) this.lastEnd.set(host, Date.now());
       release();
-      if (this.tails.get(host) === tail) this.tails.delete(host);
     }
   }
 

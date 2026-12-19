@@ -16,7 +16,7 @@ import {
   networkError,
   offline,
 } from '../errors';
-import { Backoff, parseRetryAfter } from './backoff';
+import { Backoff, type BackoffDecision, parseRetryAfter } from './backoff';
 import { Budget, nextLocalMidnight } from './budget';
 import { PageCache } from './cache';
 import {
@@ -52,7 +52,7 @@ export interface NetDeps {
 }
 
 export type NetEvent =
-  | { type: 'waiting'; host: string; until: number }
+  | { type: 'waiting'; host: string; until: number; session?: number }
   | { type: 'budgetWarning'; host: string; used: number; limit: number }
   | { type: 'changed' };
 
@@ -125,6 +125,15 @@ export function createNetClient(deps: NetDeps) {
   const limiter = new Limiter(random);
   const log = new NetLog();
   const inflight = new Map<string, Promise<NetResponse>>();
+  const signalIds = new WeakMap<AbortSignal, number>();
+  let nextSignalId = 1;
+
+  function signalId(signal?: AbortSignal): number {
+    if (!signal) return 0;
+    const id = signalIds.get(signal) ?? nextSignalId++;
+    signalIds.set(signal, id);
+    return id;
+  }
   const listeners = new Set<(e: NetEvent) => void>();
   let wakeUntil = 0;
 
@@ -134,10 +143,36 @@ export function createNetClient(deps: NetDeps) {
 
   const emit = (e: NetEvent) => listeners.forEach((l) => l(e));
 
+  /** Check mutable limits under the host's slot, immediately before committing to a send. */
+  async function beforeSend(host: string, policy: Policy, signal: AbortSignal, session?: LoadSession): Promise<number> {
+    for (;;) {
+      if (signal.aborted) throw aborted();
+      const open = backoff.openUntil(host);
+      if (open) throw circuitOpen(host, open);
+      const conn = await deps.connectivity();
+      if (signal.aborted) throw aborted();
+      if (!conn.online) throw offline();
+      if (conn.cellular && !deps.allowCellular()) throw cellularDisabled();
+      const limit = effectiveBudget(policy, deps.userBudget());
+      if (budget.used(host) >= limit) throw budgetExceeded(host, nextLocalMidnight());
+
+      const until = Math.max(wakeUntil, backoff.retryUntil(host));
+      if (until <= Date.now()) return limit;
+      if (backoff.retryUntil(host) === until) emit({ type: 'waiting', host, until, session: session?.id });
+      await sleep(until - Date.now(), signal);
+    }
+  }
+
   async function get(url: string, opts: GetOptions = {}): Promise<NetResponse> {
     await ready;
     const rangeStr = opts.range ? `bytes=${opts.range[0]}-${opts.range[1]}` : '';
-    const key = `GET ${url} ${rangeStr}`;
+    if (opts.session?.signal.aborted || opts.signal?.aborted) throw aborted();
+    // Only callers with the same cancellation scope and response options can share a GET.
+    const key = JSON.stringify([
+      url, rangeStr, opts.session?.id, signalId(opts.signal),
+      opts.bytes, opts.cache, opts.bypassCache, opts.savedAfter, opts.staleIfOffline,
+      Object.entries(opts.headers ?? {}).sort(), mergePolicy(opts.policy),
+    ]);
     const existing = inflight.get(key);
     if (existing) return existing;
     const p = doGet(url, rangeStr, opts).finally(() => inflight.delete(key));
@@ -192,12 +227,6 @@ export function createNetClient(deps: NetDeps) {
       const used = budget.used(host);
       if (used >= limit) throw budgetExceeded(host, nextLocalMidnight());
 
-      // Item total-attempt ceiling
-      if (session) {
-        if (session.attempts >= MAX_ATTEMPTS_PER_ITEM_LOAD) throw itemLimit();
-        session.attempts += 1;
-      }
-
       // Wake jitter (after foreground / network regained)
       if (wakeUntil > Date.now()) await sleep(wakeUntil - Date.now(), signal);
 
@@ -205,14 +234,19 @@ export function createNetClient(deps: NetDeps) {
       let res: Response;
       let rangeIgnored = false;
       let tooLarge = false;
+      let retry: BackoffDecision | undefined;
       let body: { text?: string; bytes?: Uint8Array } = {};
       const reqController = linkedController(signal);
       try {
         res = await limiter.run(host, policy.minIntervalMs, policy.jitterMs, signal, async () => {
-          const reopen = backoff.openUntil(host);
-          if (reopen) throw circuitOpen(host, reopen);
+          const currentLimit = await beforeSend(host, policy, signal, session);
+          if (signal.aborted) throw aborted();
+          if (session) {
+            if (session.attempts >= MAX_ATTEMPTS_PER_ITEM_LOAD) throw itemLimit();
+            session.attempts += 1;
+          }
           const count = budget.increment(host);
-          if (count >= limit * BUDGET_WARN_FRACTION) emit({ type: 'budgetWarning', host, used: count, limit });
+          if (count >= currentLimit * BUDGET_WARN_FRACTION) emit({ type: 'budgetWarning', host, used: count, limit: currentLimit });
 
           const headers: Record<string, string> = { ...(opts.headers ?? {}) };
           if (rangeStr) headers.Range = rangeStr;
@@ -235,6 +269,16 @@ export function createNetClient(deps: NetDeps) {
               body = opts.bytes
                 ? { bytes: new Uint8Array(await r.arrayBuffer()) }
                 : { text: await r.text() };
+            }
+            const mitigated = r.headers.get('cf-mitigated')?.toLowerCase() === 'challenge';
+            if (!mitigated && !tooLarge) {
+              // Apply host-wide cooldowns before the next request can acquire the slot.
+              if (r.status === 429 || [500, 502, 503, 504].includes(r.status)) {
+                const after = parseRetryAfter(r.headers.get('retry-after'));
+                retry = r.status === 429 ? backoff.on429(host, after) : backoff.on5xx(host, after);
+              } else if ([200, 206, 304].includes(r.status)) {
+                backoff.onSuccess(host);
+              }
             }
             return r;
           } finally {
@@ -269,7 +313,6 @@ export function createNetClient(deps: NetDeps) {
       if ((header('cf-mitigated') ?? '').toLowerCase() === 'challenge') throw challenge(host, url);
 
       if (status === 200 || status === 206) {
-        backoff.onSuccess(host);
         if (opts.cache && body.text != null) {
           cache.put({
             url,
@@ -286,7 +329,6 @@ export function createNetClient(deps: NetDeps) {
       }
 
       if (status === 304) {
-        backoff.onSuccess(host);
         const c = cache.peek(url);
         if (c) {
           cache.refresh(url, Date.now() + policy.pageCacheTtlMs);
@@ -301,13 +343,12 @@ export function createNetClient(deps: NetDeps) {
         throw gone(host, status);
       }
 
-      if (status === 429 || (status >= 500 && status <= 504)) {
-        const ra = parseRetryAfter(header('retry-after'));
-        const d = status === 429 ? backoff.on429(host, ra) : backoff.on5xx(host, ra);
+      if (retry) {
         emit({ type: 'changed' });
-        if (d.action === 'open') throw circuitOpen(host, d.until);
-        emit({ type: 'waiting', host, until: Date.now() + d.ms });
-        await sleep(d.ms, signal);
+        if (retry.action === 'open') throw circuitOpen(host, retry.until);
+        const until = backoff.retryUntil(host);
+        emit({ type: 'waiting', host, until, session: session?.id });
+        await sleep(until - Date.now(), signal);
         continue;
       }
 
@@ -352,9 +393,10 @@ export function createNetClient(deps: NetDeps) {
     if (wakeUntil > Date.now()) await sleep(wakeUntil - Date.now(), signal);
     const started = Date.now();
     await limiter.run(host, policy.minIntervalMs, policy.jitterMs, signal, async () => {
-      const reopen = backoff.openUntil(host);
-      if (reopen) throw circuitOpen(host, reopen);
-      budget.increment(host);
+      const currentLimit = await beforeSend(host, policy, signal);
+      if (signal.aborted) throw aborted();
+      const count = budget.increment(host);
+      if (count >= currentLimit * BUDGET_WARN_FRACTION) emit({ type: 'budgetWarning', host, used: count, limit: currentLimit });
       try {
         await run();
         log.add({ at: started, host, method: 'NAV', path, status: 'nav', ms: Date.now() - started, attempt: 1 });

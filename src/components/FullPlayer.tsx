@@ -96,7 +96,7 @@ export function FullPlayer({
         </View>
       ) : null}
 
-      <Scrubber position={p.position} duration={p.duration} buffered={p.buffered} marks={several ? chapters.map((ch) => ch.start) : undefined} />
+      <Scrubber key={item.id} position={p.position} duration={p.duration} buffered={p.buffered} marks={several ? chapters.map((ch) => ch.start) : undefined} />
 
       <View style={s.controls}>
         <Btn icon="previous" size={26} label={t('mini.previous')} onPress={previousChapter} />

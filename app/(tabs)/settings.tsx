@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { BackupSettings } from '../../src/components/BackupSettings';
 import { Icon } from '../../src/components/Icon';
 import { net } from '../../src/net';
 import { DEFAULT_POLICY, MIN_USER_BUDGET } from '../../src/net/defaults';
@@ -229,6 +230,8 @@ export default function Settings() {
           </View>
         </Pressable>
       </View>
+
+      <BackupSettings />
 
       <View style={s.card}>
         <Pressable style={s.row} onPress={clearImages}>

@@ -16,7 +16,7 @@ import { PlaylistSheet } from '../src/components/PlaylistSheet';
 import { TrackRow, trackLength } from '../src/components/TrackRow';
 import { Icon } from '../src/components/Icon';
 import { currentChapterIndex } from '../src/player/seek';
-import { usePlayer } from '../src/player/state';
+import { activeStream, usePlayer } from '../src/player/state';
 import { press, tap } from '../src/haptics';
 import { THUMB_ASPECT, Thumb, clampAspect } from '../src/components/Thumb';
 import { AppError, isAppError } from '../src/errors';
@@ -100,7 +100,7 @@ export default function ItemScreen() {
   const chapters = item?.chapters ?? saved?.chapters ?? [];
   const [allTracks, setAllTracks] = useState(false);
   /** The track being played, if this work is the one in the player (-1 = not). */
-  const playingTrack = usePlayer((p) => (saved && p.itemId === saved.id ? currentChapterIndex(chapters, p.position) : -1));
+  const playingTrack = usePlayer((p) => (saved && activeStream(p)?.itemId === saved.id ? currentChapterIndex(chapters, p.position) : -1));
 
   /** This work's audio is running: the big button pauses it, like the mini player's. */
   const playingThis = usePlaybackState().state === State.Playing && playingTrack >= 0;

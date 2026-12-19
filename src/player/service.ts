@@ -11,10 +11,10 @@ import { remoteAction } from './remoteMath';
 import { resumePlayback } from './streamGuard';
 import { guardedSeek, jump, nextChapter, previousChapter } from './seek';
 import { sleepTick } from './sleep';
-import { player } from './state';
+import { activeStream, type LoadedStream, player } from './state';
 
 let lastSaved = 0;
-let wasPlayingBeforeDuck = false;
+let duckedStream: LoadedStream | null = null;
 /** Listening stats (D70): the last position report, and seconds listened not yet written. */
 let statsItem: string | null = null;
 let statsPos: number | null = null;
@@ -45,9 +45,10 @@ function flushStats(force = true): void {
 }
 
 function saveNow(forceStats = true): void {
-  const { itemId, position, duration } = player.get();
+  const state = player.get();
+  const { itemId, position, duration } = state;
   flushStats(forceStats);
-  if (itemId && position > 0) {
+  if (activeStream(state) && itemId && position > 0) {
     savePosition(itemId, position);
     // Taste points (D64): how far a site work was listened to. Never allowed to break playback.
     const item = getItem(itemId);
@@ -67,17 +68,23 @@ function rememberDuration(duration: number): void {
 }
 
 async function onRemote(command: 'play' | 'pause'): Promise<void> {
-  const { itemId, loading } = player.get();
+  const requested = player.get();
+  const { itemId, loading } = requested;
+  if (!itemId || loading) return;
+  const stream = activeStream(requested);
+  if (!stream) return playItem(itemId);
   let state: string;
   let playWhenReady: boolean;
   try {
     [{ state }, playWhenReady] = await Promise.all([TrackPlayer.getPlaybackState(), TrackPlayer.getPlayWhenReady()]);
   } catch {
-    // Couldn't read the player: do what the button says.
+    // Couldn't read the player: do what the button says for the same stream.
+    if (activeStream(player.get()) !== stream) return;
     if (command === 'play') await resumePlayback().catch(() => {});
     else await TrackPlayer.pause().catch(() => {});
     return;
   }
+  if (activeStream(player.get()) !== stream) return;
   switch (remoteAction(command, { state, playWhenReady, hasItem: itemId != null, loading })) {
     case 'play':
       await resumePlayback();
@@ -112,20 +119,24 @@ export default async function service(): Promise<void> {
 
   // Calls, Siri, alarms. Never auto-resume after a permanent interruption.
   TrackPlayer.addEventListener(Event.RemoteDuck, async (e) => {
+    const stream = activeStream(player.get());
     if (e.paused) {
+      duckedStream = null;
+      if (!stream) return;
       const { state } = await TrackPlayer.getPlaybackState();
-      wasPlayingBeforeDuck = state === State.Playing;
+      if (activeStream(player.get()) !== stream) return;
+      if (state === State.Playing && !e.permanent) duckedStream = stream;
       await TrackPlayer.pause();
-      saveNow();
-    } else if (!e.permanent && wasPlayingBeforeDuck) {
-      wasPlayingBeforeDuck = false;
-      await resumePlayback();
+      if (activeStream(player.get()) === stream) saveNow();
     } else {
-      wasPlayingBeforeDuck = false;
+      const shouldResume = stream && stream === duckedStream && !e.permanent;
+      duckedStream = null;
+      if (shouldResume) await resumePlayback();
     }
   });
 
   TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, (e) => {
+    if (!activeStream(player.get())) return;
     player.set({ position: e.position, duration: e.duration, buffered: e.buffered ?? 0 });
     countListening(player.get().itemId, e.position);
     if (Date.now() - lastSaved >= 15_000) saveNow(false);
@@ -134,7 +145,10 @@ export default async function service(): Promise<void> {
   });
 
   TrackPlayer.addEventListener(Event.PlaybackState, (e) => {
-    if (e.state === State.Paused || e.state === State.Stopped) saveNow();
+    if (e.state === State.Paused || e.state === State.Stopped || e.state === State.Ended) {
+      saveNow();
+      statsPos = null;
+    }
   });
 
   TrackPlayer.addEventListener(Event.PlaybackError, () => {

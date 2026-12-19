@@ -66,11 +66,14 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel, onCheck }:
 }) {
   useT();
   const [now, setNow] = useState(() => Date.now());
-  const live = waitingUntil || (error?.kind === 'circuit' ? error.info.until : null);
+  const limitError = error?.kind === 'circuit' || error?.kind === 'budget';
+  const deadline = limitError ? error.info.until : undefined;
+  const limitExpired = deadline != null && deadline <= now;
+  const live = (waitingUntil != null && waitingUntil > now) || (deadline != null && deadline > now);
   useEffect(() => {
     if (!live) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, [live]);
 
   if (waitingUntil && waitingUntil > now) {
@@ -86,11 +89,11 @@ export function ErrorBanner({ error, waitingUntil, onRetry, onCancel, onCheck }:
     );
   }
   if (!error) return null;
-  // No Retry button while blocked: retrying is exactly what a ban looks like.
-  const canRetry = onRetry && !['circuit', 'budget', 'gone', 'parse', 'catalog', 'itemLimit', 'challenge'].includes(error.kind);
+  // Re-enable the manual action once the wait ends. The network client still checks each request.
+  const canRetry = onRetry && (limitError ? limitExpired : !['gone', 'parse', 'catalog', 'itemLimit', 'challenge'].includes(error.kind));
   return (
     <View style={s.box}>
-      <Text style={s.text}>{messageFor(error)}</Text>
+      <Text style={s.text}>{limitExpired ? t('err.retryReady') : messageFor(error)}</Text>
       {error.kind === 'challenge' && onCheck && (
         <Pressable onPress={onCheck} hitSlop={8}>
           <Text style={s.action}>{t('completeCheck')}</Text>

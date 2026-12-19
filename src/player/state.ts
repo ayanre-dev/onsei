@@ -1,10 +1,19 @@
+import type { NetInfoStateType } from '@react-native-community/netinfo';
 import { useSyncExternalStore } from 'react';
 import type { AppError } from '../errors';
 import type { Chapter } from '../types';
 
+export interface LoadedStream {
+  itemId: string;
+  mediaUrl: string;
+  networkType?: NetInfoStateType;
+  recovered?: boolean;
+}
+
 /** What the player is doing right now (not persisted). */
 export interface NowPlaying {
   itemId: string | null;
+  stream: LoadedStream | null;
   chapters: Chapter[];
   duration: number;
   position: number;
@@ -18,6 +27,7 @@ export interface NowPlaying {
 
 let state: NowPlaying = {
   itemId: null,
+  stream: null,
   chapters: [],
   duration: 0,
   position: 0,
@@ -41,6 +51,11 @@ export const player = {
     };
   },
 };
+
+/** The native queue matches the work shown in the player and its controls are available. */
+export function activeStream(state: NowPlaying): LoadedStream | null {
+  return state.loading || state.stream?.itemId !== state.itemId ? null : state.stream;
+}
 
 export function usePlayer<R>(select: (s: NowPlaying) => R): R {
   return useSyncExternalStore(player.subscribe, () => select(player.get()));

@@ -8,6 +8,7 @@ import { KV, Persisted } from './persist';
 
 interface HostState {
   openUntil: number;
+  retryUntil?: number;
   c429: number;
   c5xx: number;
 }
@@ -41,6 +42,10 @@ export class Backoff {
     return s && s.openUntil > Date.now() ? s.openUntil : 0;
   }
 
+  retryUntil(host: string): number {
+    return this.store.value[host]?.retryUntil ?? 0;
+  }
+
   /** All hosts with an open breaker, for the UI. */
   openHosts(): { host: string; until: number }[] {
     const now = Date.now();
@@ -51,9 +56,10 @@ export class Backoff {
 
   onSuccess(host: string): void {
     const s = this.store.value[host];
-    if (s && (s.c429 || s.c5xx)) {
+    if (s && (s.c429 || s.c5xx || s.retryUntil)) {
       s.c429 = 0;
       s.c5xx = 0;
+      delete s.retryUntil;
       this.store.save();
     }
   }
@@ -61,10 +67,17 @@ export class Backoff {
   private open(host: string, ms: number): BackoffDecision {
     const s = this.get(host);
     s.openUntil = Date.now() + ms;
+    delete s.retryUntil;
     s.c429 = 0;
     s.c5xx = 0;
     this.store.save();
     return { action: 'open', until: s.openUntil };
+  }
+
+  private wait(s: HostState, ms: number): BackoffDecision {
+    s.retryUntil = Date.now() + ms;
+    this.store.save();
+    return { action: 'wait', ms };
   }
 
   on429(host: string, retryAfterMs: number | null): BackoffDecision {
@@ -74,19 +87,17 @@ export class Backoff {
       return this.open(host, Math.max(BREAKER_OPEN_MS, retryAfterMs));
     }
     if (s.c429 > BACKOFF_429_MS.length) return this.open(host, BREAKER_OPEN_MS);
-    this.store.save();
-    return { action: 'wait', ms: retryAfterMs ?? BACKOFF_429_MS[s.c429 - 1] };
+    return this.wait(s, retryAfterMs ?? BACKOFF_429_MS[s.c429 - 1]);
   }
 
   on5xx(host: string, retryAfterMs: number | null): BackoffDecision {
     const s = this.get(host);
     s.c5xx += 1;
-    if (s.c5xx >= 2) return this.open(host, BREAKER_OPEN_MS);
     if (retryAfterMs != null && retryAfterMs > MAX_RETRY_AFTER_WAIT_MS) {
       return this.open(host, Math.max(BREAKER_OPEN_MS, retryAfterMs));
     }
-    this.store.save();
-    return { action: 'wait', ms: retryAfterMs ?? RETRY_5XX_MS };
+    if (s.c5xx >= 2) return this.open(host, BREAKER_OPEN_MS);
+    return this.wait(s, retryAfterMs ?? RETRY_5XX_MS);
   }
 
   /** Settings → "Reset circuit breakers". Does not touch the daily budget. */

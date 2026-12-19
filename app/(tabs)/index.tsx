@@ -226,9 +226,10 @@ function Continue({ item, position, onPress, zoom }: { item: Item; position: num
         </View>
         <Pressable
           style={({ pressed }) => [s.contPlay, pressed && { opacity: 0.7 }]}
-          onPress={() => {
+          onPress={(event) => {
             tap();
-            openPlayer(item.id);
+            if (isCatalogPage(item.url) && !item.mediaUrl) onPress?.(event);
+            else openPlayer(item.id);
           }}
           hitSlop={8}
           accessibilityLabel={t('mini.play')}
